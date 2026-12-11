@@ -1,0 +1,16 @@
+# Virtual environment
+.venv/
+
+# Dataset and model weights (too large for GitHub)
+data/
+models/
+runs/
+*.pt
+*.pth
+
+# Python cache
+__pycache__/
+
+# OS / editor
+Thumbs.db
+.vscode/
