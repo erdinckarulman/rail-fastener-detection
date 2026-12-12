@@ -28,7 +28,7 @@ The acoustic system and the flight control are outside the scope of this reposit
 ## Project status
 
 - [x] Collect and clean data for all three models
-- [ ] Xception: train and evaluate on fastener close-ups
+- [x] Xception: train and evaluate on fastener close-ups
 - [ ] Rail following: label the track in the front-camera frames, train and evaluate
 - [ ] Fastener finding: label fasteners in the belly-camera frames, train, add suspicion ranking
 - [ ] Connect the stages and build a demo
@@ -43,6 +43,34 @@ The acoustic system and the flight control are outside the scope of this reposit
 
 Video frames are not redistributed; the repository will contain the labels and a script that downloads the videos and extracts the frames.
 
+## Results: Xception
+
+`prepare_data.ipynb` turns the Roboflow photos into 743 fastener crops (train 528, val 109, test 106). The decision threshold is chosen on `val` so that at least 95% of the defective fasteners are caught.
+
+| Seed | val PR-AUC | val recall | val precision |
+|---|---|---|---|
+| 0 | 0.993 | 0.974 | 0.884 |
+| 1 | 0.993 | 0.974 | 0.974 |
+| 2 | 0.990 | 0.974 | 0.927 |
+
+The test set was scored once, with the seed 2 model (the last one trained, not picked by its score):
+
+| Test set | Defective found | False alarms on intact fasteners |
+|---|---|---|
+| **All 106 crops** (PR-AUC 0.979) | **38 of 40** (recall 0.950) | 13 of 66 (precision 0.745) |
+| Main fastener type (e-clips) | 36 of 36 | 0 of 31 |
+| Industrial camera (grayscale, other clip type) | 2 of 4 | 4 of 9 |
+| Video frames (clip type not in the training set) | no defective crops | 9 of 26 |
+
+All errors are on the two rare fastener types. The video frames come from one video, which the leakage-free split placed entirely in the test set, so the model never saw that clip type; the industrial camera images have only 16 defective crops in training. On the main type the model made no error. For an unknown fastener type it tends to raise an alarm, which costs a human a second look but does not hide a defect. The split and threshold were not changed after seeing these numbers.
+
+Limits: the test set is small (40 defective crops), most defective crops show a missing clip and few a broken one, and the crops are small (median 145 px) because the source photos are 416 px.
+
+## Troubleshooting
+
+- **`RuntimeError: stack expects each tensor to be equal size` during validation.** Crops at the edge of a photo are not exactly square, and `transforms.Resize(size)` keeps the aspect ratio. Use `transforms.Resize((size, size))`.
+- **Ultralytics saves to `runs/detect/models/...` and `best.pt` is not found.** Ultralytics 8.4 nests a relative `project` path under `runs/detect/`. Pass an absolute path: `project=Path("models").resolve()`.
+
 ## Quick start
 
 ```bash
@@ -51,14 +79,14 @@ python -m venv .venv
 # install torch + torchvision for your GPU: https://pytorch.org/get-started/locally/
 pip install timm ultralytics scikit-learn pillow numpy
 
-# put the Roboflow export in data/raw/roboflow, then build the Xception crops
-python prepare_data.py
-# open train_xception.ipynb and run all cells (needs an NVIDIA GPU)
+# 1. put the Roboflow export (YOLOv8 format) in data/raw/railway-track_fastener_defcts1
+# 2. open prepare_data.ipynb and run all cells: builds the Xception crops in data/xception
+# 3. open train_xception.ipynb and run all cells (needs an NVIDIA GPU)
 ```
 
 | File | What it does |
 |---|---|
-| `prepare_data.py` | Cleans the Roboflow export and crops every fastener into `data/xception/` |
+| `prepare_data.ipynb` | Cleans the Roboflow export and crops every fastener into `data/xception/` |
 | `train_xception.ipynb` | Trains the Xception classifier, picks the threshold, saves to `models/xception.pt` |
 
 ## License
