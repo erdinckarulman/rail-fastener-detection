@@ -4,6 +4,10 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 > 🚧 Work in progress. This repository is being rebuilt; see [Project status](#project-status).
 
+![Front camera demo](results/front_camera_demo.gif)
+
+*Rail-following model (YOLOv8s-seg) on a drone video it never saw during training. Every track is segmented and lettered A, B, C from left to right; the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
+
 ## How the system works
 
 The project started during my internship at a railway inspection company, as part of a drone-based inspection concept.
@@ -29,7 +33,8 @@ The acoustic system and the flight control are outside the scope of this reposit
 
 - [x] Collect and clean data for all three models
 - [x] Xception: train and evaluate on fastener close-ups
-- [ ] Rail following: label the track in the front-camera frames, train and evaluate
+- [x] Rail following: label the tracks in the front-camera photos and train the model
+- [ ] Rail following: score on the test set and document the results
 - [ ] Fastener finding: label fasteners in the belly-camera frames, train, add suspicion ranking
 - [ ] Connect the stages and build a demo
 
