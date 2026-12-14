@@ -8,6 +8,10 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 *Rail-following model (YOLOv8s-seg) on a drone video it never saw during training. Every track is segmented and lettered A, B, C from left to right; the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
 
+<img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
+
+*Fastener-finding model (YOLOv8s-seg, trained on UAV-RSOD) on a descent video from a different site. **The defect is synthetic:** the outer clips on six consecutive sleepers of the left rail were removed by video editing. Green boxes are the model's clip detections. Rail lines and sleeper rows are fitted to the detections on a common ground plane (frame-to-frame homographies), and a slot is marked `MISSING` when the model has seen it at least 10 times and found a clip in fewer than 15% of those views. These thresholds were set on this video. The blue band is the fitted rail band, not the model's own track mask, which is unreliable on this unseen site. At close range the clips are much larger than in training and the detector loses them; the close-up is Xception's job.*
+
 ## How the system works
 
 The project started during my internship at a railway inspection company, as part of a drone-based inspection concept.
@@ -35,7 +39,8 @@ The acoustic system and the flight control are outside the scope of this reposit
 - [x] Xception: train and evaluate on fastener close-ups
 - [x] Rail following: label the tracks in the front-camera photos and train the model
 - [ ] Rail following: score on the test set and document the results
-- [ ] Fastener finding: label fasteners in the belly-camera frames, train, add suspicion ranking
+- [x] Fastener finding: label fasteners in the belly-camera frames and train the model
+- [ ] Fastener finding: score on the test set, add suspicion ranking
 - [ ] Connect the stages and build a demo
 
 ## Data
