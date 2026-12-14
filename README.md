@@ -10,7 +10,7 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 <img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
 
-*Fastener-finding model (YOLOv8s-seg, trained on UAV-RSOD) on a descent video from a different site. **The defect is synthetic:** the outer clips on six consecutive sleepers of the left rail were removed by video editing. Green boxes are the model's clip detections. Rail lines and sleeper rows are fitted to the detections on a common ground plane (frame-to-frame homographies), and a slot is marked `MISSING` when the model has seen it at least 10 times and found a clip in fewer than 15% of those views. These thresholds were set on this video. The blue band is the fitted rail band, not the model's own track mask, which is unreliable on this unseen site. At close range the clips are much larger than in training and the detector loses them; the close-up is Xception's job. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), played in reverse and edited.*
+*Fastener-finding model (YOLOv8s-seg) on a drone descent video. Synthetic defect: six clips removed by editing. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
 
 ## How the system works
 
