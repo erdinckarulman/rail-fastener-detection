@@ -6,11 +6,11 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 <img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
 
-*Rail-following model (YOLOv8s-seg) on a drone video it never saw during training. Every track is segmented and lettered A, B, C from left to right; the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
+*Rail-following model (YOLO26s-seg) on a drone video it never saw during training. Tracks are segmented and lettered A, B, C from left to right (side tracks are sometimes cut short or missed); the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
 
 <img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
 
-*Fastener-finding model (YOLOv8s-seg) on a drone descent video. Synthetic defect: six clips removed by editing. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
+*Fastener-finding model (an earlier version, to be replaced by the current one) on a drone descent video. Synthetic defect: six clips removed by editing. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
 
 ## How the system works
 
@@ -28,7 +28,7 @@ flowchart LR
 
 1. **Trigger:** an acoustic resonance system (the rail is struck and the echo is analysed) reports the approximate position of a fault, within about ±100 m.
 2. **Rail following (front camera):** the camera looks forward and down along the track. A segmentation model finds the track, and its position and direction keep the drone centred over the rails.
-3. **Fastener finding (belly camera):** the camera looks straight down. a segmentation model finds the track and every fastener. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
+3. **Fastener finding (belly camera):** the camera looks straight down. A segmentation model finds the track and every fastener. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
 4. **Confirmation (Xception):** the drone descends over each flagged seat and takes a close-up. A classifier decides whether the clip is missing or present, and missing clips go to human inspection.
 
 The acoustic system and the flight control are outside the scope of this repository.
@@ -37,9 +37,9 @@ The acoustic system and the flight control are outside the scope of this reposit
 
 - [x] Collect and clean data for all models
 - [x] Rail following: label the tracks in the front-camera photos and train the model
-- [x] Rail following: compare YOLOv8 with YOLO26 and score the better one on the test set
+- [x] Rail following: train YOLO26 with three seeds and score it on the test set
 - [x] Fastener finding: label fasteners in the belly-camera frames and train the model
-- [ ] Fastener finding: score on the test set, compare training data and models
+- [ ] Fastener finding: add a second data set, train YOLO26 and score it on the test set
 - [x] Clip confirmation: relabel the photos per clip seat, retrain Xception without leakage and test it
 - [ ] Connect the stages and build a demo
 
@@ -47,24 +47,21 @@ The acoustic system and the flight control are outside the scope of this reposit
 
 ### Rail following (front camera)
 
-251 photos, split so that photos by the same photographer and frames of the same video never cross between training, validation and test (151 / 50 / 50). YOLOv8s-seg and YOLO26s-seg were trained with the same split and settings, three seeds each. Validation, mask scores, mean ± standard deviation over the seeds:
+251 photos, split so that photos by the same photographer and frames of the same video never cross between training, validation and test (151 / 50 / 50). The model is YOLO26s-seg, trained with three seeds. Validation, mask scores, mean ± standard deviation over the seeds:
 
-| Model | Track mAP50 | Track mAP50-95 | Train mAP50 | Train mAP50-95 | Mean mAP50-95 |
-|---|---|---|---|---|---|
-| YOLOv8s-seg | 0.940 ± 0.012 | 0.689 ± 0.013 | 0.900 ± 0.060 | 0.684 ± 0.009 | 0.686 ± 0.003 |
-| **YOLO26s-seg** | 0.955 ± 0.010 | 0.718 ± 0.006 | 0.994 ± 0.004 | 0.688 ± 0.002 | **0.703 ± 0.002** |
-| YOLO26s-seg, NMS-free head | 0.944 ± 0.008 | 0.713 ± 0.004 | 0.991 ± 0.013 | 0.672 ± 0.025 | 0.693 ± 0.014 |
+| Class | mAP50 | mAP50-95 |
+|---|---|---|
+| track | 0.955 ± 0.010 | 0.718 ± 0.006 |
+| train | 0.994 ± 0.004 | 0.688 ± 0.002 |
 
-YOLO26s won on validation and was then scored on the test set once (seed 0, not the best seed):
+The seed 0 model (not the best seed) was then scored on the test set once:
 
-| Model | Class | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|---|
-| YOLO26s-seg | track | 0.94 | 0.78 | 0.80 | 0.50 |
-| YOLO26s-seg | train | 0.87 | 0.67 | 0.73 | 0.49 |
-| YOLOv8s-seg (earlier run) | track | 0.92 | 0.79 | 0.79 | 0.47 |
-| YOLOv8s-seg (earlier run) | train | 0.79 | 0.58 | 0.68 | – |
+| Class | Precision | Recall | mAP50 | mAP50-95 |
+|---|---|---|---|---|
+| track | 0.94 | 0.78 | 0.80 | 0.50 |
+| train | 0.87 | 0.67 | 0.73 | 0.49 |
 
-On the test photos the gain is small, and one seed on 50 photos cannot prove it. Both models drop from validation to test for the same reason: 18 of the 50 test photos show three or more tracks (2 in validation), and more than half of them come from one photographer.
+The test score is lower than the validation score. The likely reason is that the test photos are harder: 18 of the 50 show three or more tracks (2 in validation), and more than half of them come from one photographer. With 50 photos the test score is also only a rough estimate.
 
 ### Clip confirmation (Xception)
 
@@ -102,11 +99,11 @@ The images are not redistributed.
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 # install torch + torchvision for your GPU: https://pytorch.org/get-started/locally/
-pip install ultralytics
+pip install -r requirements.txt
 ```
 
-The training notebooks for both models will be added.
+Training notebooks: `train_rail.ipynb` (rail following), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). The fastener-finding notebook will be added.
 
 ## License
 
-Code: MIT. Ultralytics YOLOv8 is licensed under AGPL-3.0. Dataset licenses are listed above.
+Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0. Dataset licenses are listed above.
