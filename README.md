@@ -36,19 +36,42 @@ The acoustic system and the flight control are outside the scope of this reposit
 
 - [x] Collect and clean data for both models
 - [x] Rail following: label the tracks in the front-camera photos and train the model
-- [ ] Rail following: score on the test set and document the results
+- [x] Rail following: compare YOLOv8 with YOLO26 and score the better one on the test set
 - [x] Fastener finding: label fasteners in the belly-camera frames and train the model
 - [ ] Fastener finding: score on the test set, add suspicion ranking
 - [ ] Connect the stages and build a demo
+
+## Results
+
+### Rail following (front camera)
+
+251 photos, split so that photos by the same photographer and frames of the same video never cross between training, validation and test (151 / 50 / 50). YOLOv8s-seg and YOLO26s-seg were trained with the same split and settings, three seeds each. Validation, mask scores, mean ± standard deviation over the seeds:
+
+| Model | Track mAP50 | Track mAP50-95 | Train mAP50 | Train mAP50-95 | Mean mAP50-95 |
+|---|---|---|---|---|---|
+| YOLOv8s-seg | 0.940 ± 0.012 | 0.689 ± 0.013 | 0.900 ± 0.060 | 0.684 ± 0.009 | 0.686 ± 0.003 |
+| **YOLO26s-seg** | 0.955 ± 0.010 | 0.718 ± 0.006 | 0.994 ± 0.004 | 0.688 ± 0.002 | **0.703 ± 0.002** |
+| YOLO26s-seg, NMS-free head | 0.944 ± 0.008 | 0.713 ± 0.004 | 0.991 ± 0.013 | 0.672 ± 0.025 | 0.693 ± 0.014 |
+
+YOLO26s won on validation and was then scored on the test set once (seed 0, not the best seed):
+
+| Model | Class | Precision | Recall | mAP50 | mAP50-95 |
+|---|---|---|---|---|---|
+| YOLO26s-seg | track | 0.94 | 0.78 | 0.80 | 0.50 |
+| YOLO26s-seg | train | 0.87 | 0.67 | 0.73 | 0.49 |
+| YOLOv8s-seg (earlier run) | track | 0.92 | 0.79 | 0.79 | 0.47 |
+| YOLOv8s-seg (earlier run) | train | 0.79 | 0.58 | 0.68 | – |
+
+On the test photos the gain is small, and one seed on 50 photos cannot prove it. Both models drop from validation to test for the same reason: 18 of the 50 test photos show three or more tracks (2 in validation), and more than half of them come from one photographer.
 
 ## Data
 
 | Model | Source | Content | License |
 |---|---|---|---|
 | Fastener finding | [UAV-RSOD](https://zenodo.org/records/12606374) (Rampriya et al., *Scientific Data* 2024, [doi:10.1038/s41597-024-03952-3](https://doi.org/10.1038/s41597-024-03952-3)) | 315 top-down drone frames over railway track | CC BY 4.0 |
-| Rail following | Free drone videos ([Pexels 5486798](https://www.pexels.com/video/drone-footage-of-train-tracks-between-trees-5486798/), [Wikimedia "Aerial drone chase of a train"](https://commons.wikimedia.org/wiki/File:Aerial_drone_chase_of_a_train.webm), Flykit production) | 80 forward-looking frames along the track | Pexels License; CC BY 3.0 |
+| Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
-Video frames are not redistributed; the repository will contain the labels and a script that downloads the videos and extracts the frames.
+The images are not redistributed.
 
 ## Troubleshooting
 
