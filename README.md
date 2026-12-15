@@ -109,7 +109,7 @@ The images are not redistributed.
 I found no ready-made data set of forward-looking views along a track, so this one was collected from the internet:
 
 - **Sources:** 165 photos from Wikimedia Commons, 68 from Flickr (found through Openverse) and 18 frames from free drone videos. Only freely licensed images were used, and the author, license and link of every photo were recorded.
-- **Segmentation:** every visible track and train is outlined with a polygon. The first photos were outlined by hand in Roboflow. For the later ones, SAM (Segment Anything) was used to draft masks. The outlines were then reviewed and corrected, and photos without a clean outline were dropped.
+- **Segmentation:** every visible track and train is outlined with a polygon. The first photos were outlined by hand in Roboflow. For the later ones, SAM 2.1 (Segment Anything, large model) was used to draft masks. The outlines were then reviewed and corrected, and photos without a clean outline were dropped.
 - **Known bias:** straight, simple scenes are over-represented. Many photos with switches, sharp curves or more than four tracks were left out, which probably contributes to the missed tracks in the test set.
 
 ## Troubleshooting
