@@ -104,6 +104,14 @@ On average 97% of the missing clips are found, with 1.4% false alarms.
 
 The images are not redistributed.
 
+### How the rail-following set was built
+
+I found no ready-made data set of forward-looking views along a track, so this one was collected from the internet:
+
+- **Sources:** 165 photos from Wikimedia Commons, 68 from Flickr (found through Openverse) and 18 frames from free drone videos. Only freely licensed images were used, and the author, license and link of every photo were recorded.
+- **Segmentation:** every visible track and train is outlined with a polygon. The first photos were outlined by hand in Roboflow. For the later ones, SAM (Segment Anything) was used to draft masks. The outlines were then reviewed and corrected, and photos without a clean outline were dropped.
+- **Known bias:** straight, simple scenes are over-represented. Many photos with switches, sharp curves or more than four tracks were left out, which probably contributes to the missed tracks in the test set.
+
 ## Troubleshooting
 
 - **Ultralytics saves to `runs/detect/models/...` and `best.pt` is not found.** Ultralytics 8.4 nests a relative `project` path under `runs/detect/`. Pass an absolute path: `project=Path("models").resolve()`.
