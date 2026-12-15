@@ -1,6 +1,6 @@
 # Rail Fastener Defect Detection
 
-A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, and one finds the fasteners and flags missing ones, so the drone can descend for a close-up.
+A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, one finds the fasteners and flags empty clip seats, and one confirms on a close-up that the clip is missing.
 
 > 🚧 Work in progress. This repository is being rebuilt; see [Project status](#project-status).
 
@@ -14,31 +14,33 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 ## How the system works
 
-The project started during my internship at a railway inspection company, as part of a drone-based inspection concept.
+The project started during my internship at a railway inspection company, as part of a drone-based inspection concept. There I ran the published Xception notebook of [ECARRNet](https://doi.org/10.3390/ai5020024) (Eunus et al.) on its public photo set. Its 97% accuracy turned out to be inflated: copies of the same photo were in both the training and the validation data. In 2026 I redesigned that stage around single clip seats with a leakage-free split, and added the two YOLO models.
 
 ```mermaid
 flowchart LR
     A[Acoustic resonance system<br/>flags a section, ±100 m] --> B[Drone flies to the section]
     B --> C[Front camera:<br/>rail-following model<br/>keeps the drone over the track]
-    C --> D[Belly camera:<br/>YOLOv8 finds every fastener<br/>and flags missing ones]
+    C --> D[Belly camera:<br/>YOLO finds every fastener<br/>and flags missing ones]
     D --> E[Drone descends for<br/>a close-up of each suspect]
-    E --> G[Flag for<br/>human inspection]
+    E --> F[Xception:<br/>is the clip missing?]
+    F --> G[Flag for<br/>human inspection]
 ```
 
 1. **Trigger:** an acoustic resonance system (the rail is struck and the echo is analysed) reports the approximate position of a fault, within about ±100 m.
 2. **Rail following (front camera):** the camera looks forward and down along the track. A segmentation model finds the track, and its position and direction keep the drone centred over the rails.
-3. **Fastener finding (belly camera):** the camera looks straight down. YOLOv8 finds every fastener, and each one gets a suspicion score based on how different it looks from the others in the section. The drone visits the most suspicious ones (for example 40 in a 200 m section).
-4. **Close-up:** the drone descends over each flagged fastener and takes a close-up photo for human inspection.
+3. **Fastener finding (belly camera):** the camera looks straight down. a segmentation model finds the track and every fastener. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
+4. **Confirmation (Xception):** the drone descends over each flagged seat and takes a close-up. A classifier decides whether the clip is missing or present, and missing clips go to human inspection.
 
 The acoustic system and the flight control are outside the scope of this repository.
 
 ## Project status
 
-- [x] Collect and clean data for both models
+- [x] Collect and clean data for all models
 - [x] Rail following: label the tracks in the front-camera photos and train the model
 - [x] Rail following: compare YOLOv8 with YOLO26 and score the better one on the test set
 - [x] Fastener finding: label fasteners in the belly-camera frames and train the model
-- [ ] Fastener finding: score on the test set, add suspicion ranking
+- [ ] Fastener finding: score on the test set, compare training data and models
+- [x] Clip confirmation: relabel the photos per clip seat, retrain Xception without leakage and test it
 - [ ] Connect the stages and build a demo
 
 ## Results
@@ -64,10 +66,27 @@ YOLO26s won on validation and was then scored on the test set once (seed 0, not 
 
 On the test photos the gain is small, and one seed on 50 photos cannot prove it. Both models drop from validation to test for the same reason: 18 of the 50 test photos show three or more tracks (2 in validation), and more than half of them come from one photographer.
 
+### Clip confirmation (Xception)
+
+The original photo labels say "defective" or not for a whole photo, and about half of the "defective" photos show rail joints or bare rail instead of a clip. The set was therefore relabelled per clip seat: 211 seats in 155 photos, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The decision threshold comes from the validation fold.
+
+| Seed | Missing clips found | False alarms | PR-AUC |
+|---|---|---|---|
+| 0 | 89 of 89 | 3 of 122 | 0.998 |
+| 1 | 87 of 89 | 1 of 122 | 0.999 |
+| 2 | 84 of 89 | 1 of 122 | 0.997 |
+
+On average 97% of the missing clips are found, with 1.4% false alarms.
+
+- **Two clip types.** The photos of 14 November show one type, most others a second one. There were no false alarms among the 110 intact clips of 14 November. All of them fall on the 12 intact clips of the second type, which are too few to learn from.
+- **Narrow margins.** Every mistake has a probability between 0.40 and 0.55, and correct answers are often not far from 0.5 either. Validation PR-AUC reaches 1.000 in every run, so it cannot tell a good epoch from a better one; a finer criterion such as validation loss would be the next thing to try. It was not changed after the test result was known.
+- **Small and similar data.** All photos come from one data set, taken with a phone, not a drone.
+
 ## Data
 
 | Model | Source | Content | License |
 |---|---|---|---|
+| Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., *AI* 2024, [doi:10.3390/ai5020024](https://doi.org/10.3390/ai5020024)) | 155 phone photos from 2020, relabelled per clip seat | © original authors; photos are not included here |
 | Fastener finding | [UAV-RSOD](https://zenodo.org/records/12606374) (Rampriya et al., *Scientific Data* 2024, [doi:10.1038/s41597-024-03952-3](https://doi.org/10.1038/s41597-024-03952-3)) | 315 top-down drone frames over railway track | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
