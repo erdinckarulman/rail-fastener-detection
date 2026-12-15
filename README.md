@@ -1,5 +1,9 @@
 # Rail Fastener Defect Detection
 
+<img src="results/system_animation.webp" alt="System animation" width="100%">
+
+*Concept animation of the intended workflow, not model output. The acoustic signal and the distances are illustrative.*
+
 A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, one finds the fasteners and flags empty clip seats, and one confirms on a close-up that the clip is missing.
 
 <img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
@@ -16,16 +20,16 @@ The project started during my internship at a railway inspection company, as par
 
 ```mermaid
 flowchart LR
-    A[Acoustic resonance system<br/>flags a section, ±100 m] --> B[Drone flies to the section]
-    B --> C[Front camera:<br/>rail-following model<br/>keeps the drone over the track]
+    A[Acoustic resonance system<br/>flags a section, ±100 m] --> B[Drone leaves its station]
+    B --> C[Front camera:<br/>rail-following model<br/>keeps the drone over the track<br/>up to the section]
     C --> D[Belly camera:<br/>YOLO finds every fastener<br/>and flags missing ones]
     D --> E[Drone descends for<br/>a close-up of each suspect]
     E --> F[Xception:<br/>is the clip missing?]
     F --> G[Flag for<br/>human inspection]
 ```
 
-1. **Trigger:** an acoustic resonance system (the rail is struck and the echo is analysed) reports the approximate position of a fault, within about ±100 m.
-2. **Rail following (front camera):** the camera looks forward and down along the track. A segmentation model finds the track, and its position and direction keep the drone centred over the rails.
+1. **Trigger:** two acoustic units about 1 km apart send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
+2. **Rail following (front camera):** from take-off until the reported section, the camera looks forward and down along the track. A segmentation model finds the track, and its position and direction keep the drone centred over the rails.
 3. **Fastener finding (belly camera):** the camera looks straight down. A segmentation model finds the track and every fastener. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
 4. **Confirmation (Xception):** the drone descends over each flagged seat and takes a close-up. A classifier decides whether the clip is missing or present, and missing clips go to human inspection.
 
