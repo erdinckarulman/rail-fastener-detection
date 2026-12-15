@@ -2,15 +2,13 @@
 
 A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, one finds the fasteners and flags empty clip seats, and one confirms on a close-up that the clip is missing.
 
-> 🚧 Work in progress. This repository is being rebuilt; see [Project status](#project-status).
-
 <img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
 
 *Rail-following model (YOLO26s-seg) on a drone video it never saw during training. Tracks are segmented and lettered A, B, C from left to right (side tracks are sometimes cut short or missed); the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
 
 <img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
 
-*Fastener-finding model (an earlier version, to be replaced by the current one) on a drone descent video. Synthetic defect: six clips removed by editing. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
+*Fastener-finding model (YOLO26s-seg) on a drone descent video it never saw during training. Synthetic defect: six clips removed by editing. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
 
 ## How the system works
 
@@ -39,7 +37,7 @@ The acoustic system and the flight control are outside the scope of this reposit
 - [x] Rail following: label the tracks in the front-camera photos and train the model
 - [x] Rail following: train YOLO26 with three seeds and score it on the test set
 - [x] Fastener finding: label fasteners in the belly-camera frames and train the model
-- [ ] Fastener finding: add a second data set, train YOLO26 and score it on the test set
+- [x] Fastener finding: add a second data set, train YOLO26 and score it on the test set
 - [x] Clip confirmation: relabel the photos per clip seat, retrain Xception without leakage and test it
 - [ ] Connect the stages and build a demo
 
@@ -63,6 +61,22 @@ The seed 0 model (not the best seed) was then scored on the test set once:
 
 The test score is lower than the validation score. The likely reason is that the test photos are harder: 18 of the 50 show three or more tracks (2 in validation), and more than half of them come from one photographer. With 50 photos the test score is also only a rough estimate.
 
+### Fastener finding (belly camera)
+
+One YOLO26s-seg model, trained on two data sets together: drone frames from one flight (UAV-RSOD, 230 / 35 / 35) and top-down images of a single rail (RFS-SRD, 274 / 92 / 96). The drone frames are split into contiguous blocks with a gap between them, because neighbouring frames are almost identical. RFS-SRD keeps the authors' split, where images that share a damage template stay together. The two are scored separately, so that an easy set cannot hide a problem on the other. Test set, scored once, mask scores:
+
+| Data | Class | Precision | Recall | mAP50 | mAP50-95 |
+|---|---|---|---|---|---|
+| Drone frames | track | 1.000 | 0.973 | 0.970 | 0.809 |
+| Drone frames | fastener | 0.992 | 0.984 | 0.999 | 0.625 |
+| Single-rail images | fastener | 1.000 | 1.000 | 1.000 | 0.913 |
+
+The number that matters most for finding missing clips: in the 20 test images with an empty clip seat, the model never mistook the empty seat for a fastener.
+
+- **One flight, one test site.** All drone frames come from the same flight, and all RFS-SRD images from one test site. The scores show that the model works on track it knows, not that it works on any railway. RFS-SRD damage, including the empty seats, was made by image editing.
+- **On new track it is weaker.** In the demo video, a different railway, the median fastener confidence drops from 0.80 (validation frames) to 0.60, and clips in deep shadow or far below the drone are missed.
+- **Four of six.** In the demo, four of the six removed clips are flagged and no intact seat is. The other two only come into view during the close-up, for too few frames to decide.
+
 ### Clip confirmation (Xception)
 
 The original photo labels say "defective" or not for a whole photo, and about half of the "defective" photos show rail joints or bare rail instead of a clip. The set was therefore relabelled per clip seat: 211 seats in 155 photos, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The decision threshold comes from the validation fold.
@@ -85,6 +99,7 @@ On average 97% of the missing clips are found, with 1.4% false alarms.
 |---|---|---|---|
 | Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., *AI* 2024, [doi:10.3390/ai5020024](https://doi.org/10.3390/ai5020024)) | 155 phone photos from 2020, relabelled per clip seat | © original authors; photos are not included here |
 | Fastener finding | [UAV-RSOD](https://zenodo.org/records/12606374) (Rampriya et al., *Scientific Data* 2024, [doi:10.1038/s41597-024-03952-3](https://doi.org/10.1038/s41597-024-03952-3)) | 315 top-down drone frames over railway track | CC BY 4.0 |
+| Fastener finding | RFS-SRD ([doi:10.57760/sciencedb.35426](https://doi.org/10.57760/sciencedb.35426)) | 462 of 500 top-down images of one rail; 38 with unsuitable boxes were left out | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
 The images are not redistributed.
@@ -92,6 +107,9 @@ The images are not redistributed.
 ## Troubleshooting
 
 - **Ultralytics saves to `runs/detect/models/...` and `best.pt` is not found.** Ultralytics 8.4 nests a relative `project` path under `runs/detect/`. Pass an absolute path: `project=Path("models").resolve()`.
+- **Training diverges: the class loss explodes and validation turns to NaN.** With a batch of 4, the Ultralytics defaults start the bias learning rate at 0.1 and update the weights only once every 16 batches. Set `optimizer="AdamW"`, `lr0=0.0005`, `warmup_bias_lr=0.0` and `nbs` equal to the batch size.
+- **The track centre line zigzags.** A mask can consist of several pieces, and Ultralytics joins them into one polygon. Keep only the largest piece before computing the centre (`largest_piece` in `train_rail.ipynb`).
+- **Training run as a script on Windows fails when the data loader starts.** Worker processes import the script again. Put the code under `if __name__ == "__main__":`.
 
 ## Quick start
 
@@ -102,7 +120,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Training notebooks: `train_rail.ipynb` (rail following), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). The fastener-finding notebook will be added.
+Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation).
 
 ## License
 
