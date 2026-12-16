@@ -6,13 +6,41 @@
 
 A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, one finds the fasteners and flags empty clip seats, and one confirms on a close-up that the clip is missing.
 
+## The three models
+
+### 1. Front camera: rail following
+
 <img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
 
-*Rail-following model (YOLO26s-seg) on a drone video it never saw during training. Tracks are segmented and lettered A, B, C from left to right (side tracks are sometimes cut short or missed); the white line is the track centre used for steering. A detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
+*Model output on a drone video it never saw during training. Tracks are lettered A, B, C from left to right; side tracks are sometimes cut short or missed. The white line is the track centre, and a detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
+
+The camera looks forward and down along the track, from take-off until the reported section. The model is YOLO26s-seg, a segmentation model: it returns the outline of each object, not just a box.
+
+- **Finds:** every visible track and every train.
+- **Gives:** the sideways offset and the angle of the track to follow, both computed from its outline. They are meant to keep the drone centred over the rails.
+- **Trained on:** 151 photos at 960 px, because the far end of a track is too thin at the default 640 px.
+- **Test result:** 94% of the tracks it reports are correct, and it finds 78% of all tracks ([details](#rail-following-front-camera)).
+
+### 2. Belly camera: fastener finding
 
 <img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
 
-*Fastener-finding model (YOLO26s-seg) on a drone descent video it never saw during training. Synthetic defect: six clips removed by editing. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
+*Drone descent video that the model never saw during training. Synthetic defect: six clips removed by editing, four of them are flagged. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
+
+The camera looks straight down at the reported section. This is a second YOLO26s-seg model, trained separately.
+
+- **Finds:** the track and every fastener on it.
+- **Gives:** a list of suspects. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
+- **Trained on:** 230 drone frames and 274 top-down images of a single rail, at 1280 px, because a fastener is only 45 to 70 px wide in a 1920 px drone frame.
+- **Test result:** it finds 98% of the fasteners in the drone frames, and it never mistook one of the 20 empty seats in the single-rail images for a fastener ([details](#fastener-finding-belly-camera)).
+
+### 3. Close-up: clip confirmation
+
+The drone descends over each flagged seat and takes a close-up. Xception, an image classifier, makes the final decision. There is no demo, because its photos may not be redistributed and it has not been run on drone footage yet.
+
+- **Decides:** whether the clip in one seat is missing or present. Missing clips go to human inspection.
+- **Trained and tested on:** 211 clip seats cropped from 155 phone photos, with every seat tested by a model that never saw it. Some crops are turned gray during training, so that the model learns the shape of the clip and not only its blue paint.
+- **Test result:** it finds 97% of the missing clips, with 1.4% false alarms, averaged over three training runs ([details](#clip-confirmation-xception)).
 
 ## How the system works
 
@@ -28,10 +56,7 @@ flowchart LR
     F --> G[Flag for<br/>human inspection]
 ```
 
-1. **Trigger:** two acoustic units about 1 km apart send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
-2. **Rail following (front camera):** from take-off until the reported section, the camera looks forward and down along the track. A segmentation model finds the track, and its position and direction keep the drone centred over the rails.
-3. **Fastener finding (belly camera):** the camera looks straight down. A segmentation model finds the track and every fastener. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
-4. **Confirmation (Xception):** the drone descends over each flagged seat and takes a close-up. A classifier decides whether the clip is missing or present, and missing clips go to human inspection.
+The trigger comes from two acoustic units about 1 km apart, which send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
 
 The acoustic system and the flight control are outside the scope of this repository.
 
