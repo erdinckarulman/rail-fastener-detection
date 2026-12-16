@@ -12,7 +12,7 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 <img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
 
-*Model output on a drone video it never saw during training. Tracks are lettered A, B, C from left to right; side tracks are sometimes cut short or missed. The white line is the track centre, and a detected train sets the `TRAIN AHEAD` flag. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
+*Model output on a drone video it never saw during training. Tracks are lettered A, B, C from left to right; side tracks are sometimes cut short or missed. The white line is the track centre. `TRAIN AHEAD` appears when a train is close, that is, when its outline covers more than 6% of the image; the drone should then keep its distance. The flight itself is from the original video and is not controlled by the model. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
 
 The camera looks forward and down along the track, from take-off until the reported section. The model is YOLO26s-seg, a segmentation model: it returns the outline of each object, not just a box.
 
@@ -44,7 +44,7 @@ The drone descends over each flagged seat and takes a close-up. Xception, an ima
 
 ## How the system works
 
-The project started during my internship at a railway inspection company, as part of a drone-based inspection concept. There I ran the published Xception notebook of [ECARRNet](https://doi.org/10.3390/ai5020024) (Eunus et al.) on its public photo set. Its 97% accuracy turned out to be inflated: copies of the same photo were in both the training and the validation data. In 2026 I redesigned that stage around single clip seats with a leakage-free split, and added the two YOLO models.
+This is a research and development project. It began in 2024 during my internship at a railway inspection company, with the clip confirmation stage: an Xception classifier based on the published notebook of [ECARRNet](https://doi.org/10.3390/ai5020024) (Eunus et al.). In 2026 I added the two YOLO models, retrained the classifier on single clip seats, and extended the idea into an end-to-end inspection workflow, from the acoustic trigger to the final decision.
 
 ```mermaid
 flowchart LR
@@ -58,7 +58,7 @@ flowchart LR
 
 The trigger comes from two acoustic units about 1 km apart, which send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
 
-The acoustic system and the flight control are outside the scope of this repository.
+**Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately, on photos and videos, and do not run as one pipeline yet.
 
 ## Project status
 
@@ -67,38 +67,28 @@ The acoustic system and the flight control are outside the scope of this reposit
 - [x] Rail following: train YOLO26 with three seeds and score it on the test set
 - [x] Fastener finding: label fasteners in the belly-camera frames and train the model
 - [x] Fastener finding: add a second data set, train YOLO26 and score it on the test set
-- [x] Clip confirmation: relabel the photos per clip seat, retrain Xception without leakage and test it
+- [x] Clip confirmation: label the photos per clip seat, train Xception and test it with five-fold cross-validation
 - [ ] Connect the stages and build a demo
+- [ ] Link the acoustic system to the drone
+- [ ] Test in the field with a real drone
 
 ## Results
 
+The charts are drawn by `plot_results.ipynb` from the scores saved in `results/`. For the two YOLO models they are mask scores. Precision is the share of detections that are correct and recall the share of objects that are found. mAP50 combines both over all confidence levels and counts a mask as correct from 50% overlap; mAP50-95 averages this up to 95% overlap, so it also rewards exact outlines.
+
 ### Rail following (front camera)
 
-251 photos, split so that photos by the same photographer and frames of the same video never cross between training, validation and test (151 / 50 / 50). The model is YOLO26s-seg, trained with three seeds. Validation, mask scores, mean ± standard deviation over the seeds:
+251 photos, split so that photos by the same photographer and frames of the same video never cross between training, validation and test (151 / 50 / 50). The model is YOLO26s-seg, trained with three seeds. Validation shows the mean of the seeds, with one standard deviation as whisker. The seed 0 model (not the best seed) was then scored on the test set once.
 
-| Class | mAP50 | mAP50-95 |
-|---|---|---|
-| track | 0.955 ± 0.010 | 0.718 ± 0.006 |
-| train | 0.994 ± 0.004 | 0.688 ± 0.002 |
-
-The seed 0 model (not the best seed) was then scored on the test set once:
-
-| Class | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|
-| track | 0.94 | 0.78 | 0.80 | 0.50 |
-| train | 0.87 | 0.67 | 0.73 | 0.49 |
+<img src="results/front_camera_scores.png" alt="Rail-following scores. Validation: track mAP50 0.955, mAP50-95 0.718; train 0.994 and 0.688. Test: track precision 0.938, recall 0.781, mAP50 0.801, mAP50-95 0.501; train 0.872, 0.667, 0.727 and 0.486." width="100%">
 
 The test score is lower than the validation score. The likely reason is that the test photos are harder: 18 of the 50 show three or more tracks (2 in validation), and more than half of them come from one photographer. With 50 photos the test score is also only a rough estimate.
 
 ### Fastener finding (belly camera)
 
-One YOLO26s-seg model, trained on two data sets together: drone frames from one flight (UAV-RSOD, 230 / 35 / 35) and top-down images of a single rail (RFS-SRD, 274 / 92 / 96). The drone frames are split into contiguous blocks with a gap between them, because neighbouring frames are almost identical. RFS-SRD keeps the authors' split, where images that share a damage template stay together. The two are scored separately, so that an easy set cannot hide a problem on the other. Test set, scored once, mask scores:
+One YOLO26s-seg model, trained on two data sets together: drone frames from one flight (UAV-RSOD, 230 / 35 / 35) and top-down images of a single rail (RFS-SRD, 274 / 92 / 96). The drone frames are split into contiguous blocks with a gap between them, because neighbouring frames are almost identical. RFS-SRD keeps the authors' split, where images that share a damage template stay together. The two are scored separately, so that an easy set cannot hide a problem on the other. The test set was scored once.
 
-| Data | Class | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|---|
-| Drone frames | track | 1.000 | 0.973 | 0.970 | 0.809 |
-| Drone frames | fastener | 0.992 | 0.984 | 0.999 | 0.625 |
-| Single-rail images | fastener | 1.000 | 1.000 | 1.000 | 0.913 |
+<img src="results/belly_camera_scores.png" alt="Fastener-finding test scores as precision, recall, mAP50, mAP50-95. Track in drone frames: 1.000, 0.973, 0.970, 0.809. Fastener in drone frames: 0.992, 0.984, 0.999, 0.625. Fastener in single-rail images: 1.000, 1.000, 1.000, 0.913." width="100%">
 
 The number that matters most for finding missing clips: in the 20 test images with an empty clip seat, the model never mistook the empty seat for a fastener.
 
@@ -108,15 +98,11 @@ The number that matters most for finding missing clips: in the 20 test images wi
 
 ### Clip confirmation (Xception)
 
-The original photo labels say "defective" or not for a whole photo, and about half of the "defective" photos show rail joints or bare rail instead of a clip. The set was therefore relabelled per clip seat: 211 seats in 155 photos, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The decision threshold comes from the validation fold.
+The classifier judges one clip seat at a time: 211 seats in 155 photos are labelled, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The decision threshold comes from the validation fold.
 
-| Seed | Missing clips found | False alarms | PR-AUC |
-|---|---|---|---|
-| 0 | 89 of 89 | 3 of 122 | 0.998 |
-| 1 | 87 of 89 | 1 of 122 | 0.999 |
-| 2 | 84 of 89 | 1 of 122 | 0.997 |
+<img src="results/xception_scores.png" alt="Clip confirmation test scores, mean of three seeds: precision 0.981, recall 0.974, F1 0.977, PR-AUC 0.998. Confusion matrix over all seeds: 260 of 267 missing clips found, 5 of 366 intact clips flagged by mistake." width="100%">
 
-On average 97% of the missing clips are found, with 1.4% false alarms.
+The whiskers go from the worst to the best of three seeds. mAP does not apply here, because the model classifies a photo and does not locate anything; PR-AUC is the matching measure. On average 97% of the missing clips are found, with 1.4% false alarms.
 
 - **Two clip types.** The photos of 14 November show one type, most others a second one. There were no false alarms among the 110 intact clips of 14 November. All of them fall on the 12 intact clips of the second type, which are too few to learn from.
 - **Narrow margins.** Every mistake has a probability between 0.40 and 0.55, and correct answers are often not far from 0.5 either. Validation PR-AUC reaches 1.000 in every run, so it cannot tell a good epoch from a better one; a finer criterion such as validation loss would be the next thing to try. It was not changed after the test result was known.
@@ -126,7 +112,7 @@ On average 97% of the missing clips are found, with 1.4% false alarms.
 
 | Model | Source | Content | License |
 |---|---|---|---|
-| Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., *AI* 2024, [doi:10.3390/ai5020024](https://doi.org/10.3390/ai5020024)) | 155 phone photos from 2020, relabelled per clip seat | © original authors; photos are not included here |
+| Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., *AI* 2024, [doi:10.3390/ai5020024](https://doi.org/10.3390/ai5020024)) | 155 phone photos from 2020, labelled per clip seat | © original authors; photos are not included here |
 | Fastener finding | [UAV-RSOD](https://zenodo.org/records/12606374) (Rampriya et al., *Scientific Data* 2024, [doi:10.1038/s41597-024-03952-3](https://doi.org/10.1038/s41597-024-03952-3)) | 315 top-down drone frames over railway track | CC BY 4.0 |
 | Fastener finding | RFS-SRD ([doi:10.57760/sciencedb.35426](https://doi.org/10.57760/sciencedb.35426)) | 462 of 500 top-down images of one rail; 38 with unsuitable boxes were left out | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
@@ -157,7 +143,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation).
+Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). `plot_results.ipynb` draws the result charts.
 
 ## License
 
