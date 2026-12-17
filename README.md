@@ -17,22 +17,23 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 The camera looks forward and down along the track, from take-off until the reported section. The model is YOLO26s-seg, a segmentation model: it returns the outline of each object, not just a box.
 
 - **Finds:** every visible track and every train.
-- **Gives:** the sideways offset and the angle of the track to follow, both computed from its outline. They are meant to keep the drone centred over the rails.
+- **Gives:** the sideways offset and the angle of the track to follow, both computed from its outline. A Kalman filter smooths them from frame to frame. They are meant to keep the drone centred over the rails.
 - **Trained on:** 151 photos at 960 px, because the far end of a track is too thin at the default 640 px.
 - **Test result:** 94% of the tracks it reports are correct, and it finds 78% of all tracks ([details](#rail-following-front-camera)).
 
-### 2. Belly camera: fastener finding
+### 2. Ground camera: fastener finding
 
-<img src="results/belly_camera_demo.webp" alt="Belly camera demo" width="100%">
+<img src="results/ground_camera_demo.webp" alt="Ground camera demo" width="100%">
 
-*Drone descent video that the model never saw during training. Synthetic defect: six clips removed by editing, four of them are flagged. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
+*Drone descent video that the model never saw during training. Blue is the track outline from the model, green are the clips it finds, with the confidence of the model. Synthetic defect: twelve clips removed by editing, the outer and the inner clip of the left rail on six sleepers. The six outer seats are flagged as they come closer. The six inner ones lie in deep shadow and are not judged. One intact clip is flagged by mistake for four frames. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
 
 The camera looks straight down at the reported section. This is a second YOLO26s-seg model, trained separately.
 
-- **Finds:** the track and every fastener on it.
-- **Gives:** a list of suspects. Clips sit at regular intervals along the rail, so a seat where no fastener is found is flagged.
-- **Trained on:** 230 drone frames and 274 top-down images of a single rail, at 1280 px, because a fastener is only 45 to 70 px wide in a 1920 px drone frame.
-- **Test result:** it finds 98% of the fasteners in the drone frames, and it never mistook one of the 20 empty seats in the single-rail images for a fastener ([details](#fastener-finding-belly-camera)).
+- **Finds:** the track and the spring clips that hold the rails.
+- **Gives:** a list of suspects. Clips form a regular pattern, four on every sleeper, so a seat where no clip is found is flagged.
+- **How:** coarse-to-fine. The track is found in a shrunken copy of the 4K frame, the clips in full-resolution strips cut along that track.
+- **Trained on:** 118 labelled images with 3,733 clips: 97 frames from 22 drone videos, 11 photos and 10 frames of the UAV-RSOD data set.
+- **Test result:** on two railways it never saw, it finds 95% of the clips, and 98% of its detections are correct ([details](#fastener-finding-ground-camera)).
 
 ### 3. Close-up: clip confirmation
 
@@ -44,13 +45,13 @@ The drone descends over each flagged seat and takes a close-up. Xception, an ima
 
 ## How the system works
 
-This is a research and development project. It began in 2024 during my internship at a railway inspection company, with the clip confirmation stage: an Xception classifier based on the published notebook of [ECARRNet](https://doi.org/10.3390/ai5020024) (Eunus et al.). In 2026 I added the two YOLO models, retrained the classifier on single clip seats, and extended the idea into an end-to-end inspection workflow, from the acoustic trigger to the final decision.
+This is a research and development project. I trained the three models in 2026 as the vision part of an end-to-end inspection workflow, from the acoustic trigger to the final decision.
 
 ```mermaid
 flowchart LR
     A[Acoustic resonance system<br/>flags a section, ±100 m] --> B[Drone leaves its station]
     B --> C[Front camera:<br/>rail-following model<br/>keeps the drone over the track<br/>up to the section]
-    C --> D[Belly camera:<br/>YOLO finds every fastener<br/>and flags missing ones]
+    C --> D[Ground camera:<br/>YOLO finds every fastener<br/>and flags missing ones]
     D --> E[Drone descends for<br/>a close-up of each suspect]
     E --> F[Xception:<br/>is the clip missing?]
     F --> G[Flag for<br/>human inspection]
@@ -60,13 +61,32 @@ The trigger comes from two acoustic units about 1 km apart, which send sound thr
 
 **Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately, on photos and videos, and do not run as one pipeline yet.
 
+## Methods
+
+| Method | Used for | Why |
+|---|---|---|
+| **Coarse-to-fine detection** | Ground camera | A clip is about 40 px wide in a 4K frame, but only about 13 px after shrinking the frame to 1280 x 720. The model first finds the track in the small frame. Strips along the track are then cut from the 4K frame at full resolution, and the same model finds the fasteners there. This keeps the detail without processing the whole 4K frame. |
+| **Instance segmentation** | Front and ground camera | The outline of a track gives its centre line, its angle and the area to search for fasteners. A box around a slanted track would not. |
+| **Pattern-based search for missing parts** | Empty clip seats | The model can only report what it sees. The regular grid of rails and sleepers shows where a clip should be, so its absence can be noticed. No sleeper lies at an exact right angle to the rails, so the flagged spot is then moved onto the sleeper: concrete is smooth and ballast is rough, so it is the strip with the weakest image gradients. |
+| **Robust line fitting** (Siegel repeated medians) | Steering angle | When part of a mask is missing, a least-squares line tilts. A median of slopes barely moves. |
+| **Kalman filter** with gating | Steering signal over time | Single frames jitter and sometimes miss the track. The filter predicts the next reading, corrects itself with the measured one, ignores readings that do not fit (Mahalanobis distance) and bridges gaps of up to one second. |
+| **Transfer learning** | All models | The data sets are small, so YOLO26 starts from COCO weights and Xception from ImageNet weights. |
+| **Augmentation against shortcuts** | Xception | Many intact clips are painted blue. Some training crops are turned gray, so that colour alone does not give the answer away. |
+| **Group-aware splitting** | All models | Photos of the same place or frames of the same video never appear in both training and test. For the close-ups, photos of the same place are found with SIFT keypoints and a RANSAC homography. |
+| **Grouped five-fold cross-validation** | Xception | With only 211 clip seats, a single test split would be too small. Here every seat is tested once. |
+| **Repeated training with three seeds** | Front camera, Xception | Shows how much of a score is luck. |
+| **Recall-oriented threshold** | Xception | A missed defect costs more than a false alarm, so the threshold is chosen on validation data for at least 95% recall. |
+| **Grad-CAM** | Xception | Shows which part of the photo led to the decision. |
+| **Model-assisted labelling** (SAM 2.1) | Front camera | SAM drafts the track outlines, which are then reviewed and corrected. |
+
 ## Project status
 
 - [x] Collect and clean data for all models
 - [x] Rail following: label the tracks in the front-camera photos and train the model
 - [x] Rail following: train YOLO26 with three seeds and score it on the test set
-- [x] Fastener finding: label fasteners in the belly-camera frames and train the model
-- [x] Fastener finding: add a second data set, train YOLO26 and score it on the test set
+- [x] Fastener finding: build a data set from 4K drone videos, photos and UAV-RSOD frames and label tracks and clips
+- [x] Fastener finding: train YOLO26 coarse-to-fine and score it on railways it never saw
+- [ ] Fastener finding: test on real missing clips
 - [x] Clip confirmation: label the photos per clip seat, train Xception and test it with five-fold cross-validation
 - [ ] Connect the stages and build a demo
 - [ ] Link the acoustic system to the drone
@@ -74,7 +94,7 @@ The trigger comes from two acoustic units about 1 km apart, which send sound thr
 
 ## Results
 
-The charts are drawn by `plot_results.ipynb` from the scores saved in `results/`. For the two YOLO models they are mask scores. Precision is the share of detections that are correct and recall the share of objects that are found. mAP50 combines both over all confidence levels and counts a mask as correct from 50% overlap; mAP50-95 averages this up to 95% overlap, so it also rewards exact outlines.
+The charts are drawn by `plot_results.ipynb` from the scores saved in `results/`. Precision is the share of detections that are correct and recall the share of objects that are found. For the front camera they are mask scores: mAP50 combines both over all confidence levels and counts a mask as correct from 50% overlap; mAP50-95 averages this up to 95% overlap, so it also rewards exact outlines.
 
 ### Rail following (front camera)
 
@@ -84,17 +104,28 @@ The charts are drawn by `plot_results.ipynb` from the scores saved in `results/`
 
 The test score is lower than the validation score. The likely reason is that the test photos are harder: 18 of the 50 show three or more tracks (2 in validation), and more than half of them come from one photographer. With 50 photos the test score is also only a rough estimate.
 
-### Fastener finding (belly camera)
+**Steering over time.** The scores above are for single photos. In a video, the offset and angle of the followed track also pass through a Kalman filter, shown here on the demo video:
 
-One YOLO26s-seg model, trained on two data sets together: drone frames from one flight (UAV-RSOD, 230 / 35 / 35) and top-down images of a single rail (RFS-SRD, 274 / 92 / 96). The drone frames are split into contiguous blocks with a gap between them, because neighbouring frames are almost identical. RFS-SRD keeps the authors' split, where images that share a damage template stay together. The two are scored separately, so that an easy set cannot hide a problem on the other. The test set was scored once.
+<img src="results/steering_filter.png" alt="Track angle over time, single readings and Kalman filter. Nearest track: the mean change per frame drops from 0.30 to 0.04 degrees. Second track: from 1.41 to 0.18 degrees, with 40 of 416 frames predicted." width="100%">
 
-<img src="results/belly_camera_scores.png" alt="Fastener-finding test scores as precision, recall, mAP50, mAP50-95. Track in drone frames: 1.000, 0.973, 0.970, 0.809. Fastener in drone frames: 0.992, 0.984, 0.999, 0.625. Fastener in single-rail images: 1.000, 1.000, 1.000, 0.913." width="100%">
+For the nearest track, the mean change of the angle from one frame to the next drops from 0.30 to 0.04 degrees; for the second track it drops from 1.41 to 0.18. The second track is no longer detected after 13 seconds: the filter carries on for one second and then reports it as lost. This shows a smoother signal, not a more accurate one, because the true angle in the video is unknown. The noise settings were measured on this same video and have to be measured again on the real drone.
 
-The number that matters most for finding missing clips: in the 20 test images with an empty clip seat, the model never mistook the empty seat for a fastener.
+### Fastener finding (ground camera)
 
-- **One flight, one test site.** All drone frames come from the same flight, and all RFS-SRD images from one test site. The scores show that the model works on track it knows, not that it works on any railway. RFS-SRD damage, including the empty seats, was made by image editing.
-- **On new track it is weaker.** In the demo video, a different railway, the median fastener confidence drops from 0.80 (validation frames) to 0.60, and clips in deep shadow or far below the drone are missed.
-- **Four of six.** In the demo, four of the six removed clips are flagged and no intact seat is. The other two only come into view during the close-up, for too few frames to decide.
+One YOLO26s-seg model, trained on frames of drone videos and on photos ([data](#how-the-ground-camera-set-was-built)) and used coarse-to-fine, as described under [Methods](#methods). Every video belongs to one split only: one video for validation, two for the test, everything else for training. The test therefore shows railways the model has never seen. The scores are end to end: the strips are cut along the track the model found itself, not along the label. A clip counts as found from 50% overlap with its label. The confidence threshold (0.30) comes from the validation video.
+
+<img src="results/ground_camera_scores.png" alt="Clip precision, clip recall and track overlap. Validation video: 0.989, 0.956, 0.952. Test video 12991072: 0.968, 0.968, 0.957. Test video 13682353: 0.993, 0.932, 0.893." width="100%">
+
+Together, 301 of the 317 test clips are found, with 6 false alarms. The track is found in all four test frames. One 4K frame takes about 0.09 seconds on an RTX 2080.
+
+- **The test set was used twice.** An earlier version of this model was scored on the same frames once. The training set was enlarged after that. The test played no part in choosing this model or its threshold, and this model was scored once, but the test is no longer completely untouched.
+- **Missed clips.** 10 of the 16 missed clips lie behind one mast shadow: the track outline ends there, so the rest of the track is never searched. Three more are on the last sleeper at the bottom edge of a frame. The other three are detected, but with a box too far off to count.
+- **False alarms.** Five of the six lie on real clips, with a box that is too far off, covers only a part or is a second one for the same clip. The sixth is at the image edge.
+- **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. In the demo, the six outer seats without a clip are flagged, with one false alarm that lasts four frames. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. The rules for this were set on the demo video itself, so the demo shows how it works but does not prove it.
+- **Small data.** Clips are labelled in three training videos, eight photos and the ten UAV-RSOD frames, and the test has four frames from two railways. The scores are a first estimate, not proof for any railway.
+- **Shadow.** Clips in deep shadow are often not visible at all. In the first test video, the inner clips of one rail are too dark to label and are not scored. Four more test clips, under a cable or in shadow, cannot be recognised and are left out as well.
+- **Distance.** The model is weaker from higher up, where the track is less than about 190 px wide. Missing clips are not judged there.
+- **Spring clips and clamp plates only.** Other fastenings, such as spiked tie plates, are not detected.
 
 ### Clip confirmation (Xception)
 
@@ -112,12 +143,13 @@ The whiskers go from the worst to the best of three seeds. mAP does not apply he
 
 | Model | Source | Content | License |
 |---|---|---|---|
-| Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., *AI* 2024, [doi:10.3390/ai5020024](https://doi.org/10.3390/ai5020024)) | 155 phone photos from 2020, labelled per clip seat | © original authors; photos are not included here |
-| Fastener finding | [UAV-RSOD](https://zenodo.org/records/12606374) (Rampriya et al., *Scientific Data* 2024, [doi:10.1038/s41597-024-03952-3](https://doi.org/10.1038/s41597-024-03952-3)) | 315 top-down drone frames over railway track | CC BY 4.0 |
-| Fastener finding | RFS-SRD ([doi:10.57760/sciencedb.35426](https://doi.org/10.57760/sciencedb.35426)) | 462 of 500 top-down images of one rail; 38 with unsuitable boxes were left out | CC BY 4.0 |
+| Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., Kaggle) | 155 phone photos from 2020, labelled per clip seat | © original authors; photos are not included here |
+| Fastener finding | 4K drone videos from [Pexels](https://www.pexels.com) ([list](#how-the-ground-camera-set-was-built)) | 104 top-down frames from 25 videos, 3,121 clips | Pexels License |
+| Fastener finding | Photos from Pexels, Pixabay and Wikimedia Commons ([list](#how-the-ground-camera-set-was-built)) | 11 photos, 945 clips | Pexels License, Pixabay Content License, CC BY-SA |
+| Fastener finding | [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., [Scientific Data, 2024](https://doi.org/10.1038/s41597-024-03952-3)) | 10 of its 315 frames, 164 clips, labelled again for this project | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
-The images are not redistributed.
+The images are not redistributed. The labels for fastener finding are in `ground_labels.json`.
 
 ### How the rail-following set was built
 
@@ -127,11 +159,31 @@ I found no ready-made data set of forward-looking views along a track, so this o
 - **Segmentation:** every visible track and train is outlined with a polygon. The first photos were outlined by hand in Roboflow. For the later ones, SAM 2.1 (Segment Anything, large model) was used to draft masks. The outlines were then reviewed and corrected, and photos without a clean outline were dropped.
 - **Known bias:** straight, simple scenes are over-represented. Many photos with switches, sharp curves or more than four tracks were left out, which probably contributes to the missed tracks in the test set.
 
+### How the ground-camera set was built
+
+I found no public data set of top-down 4K drone frames with labelled rail clips, so this one was put together from three sources, 125 images with 4,230 clips in total:
+
+- **Drone videos (104 frames).** One frame every five seconds from free 4K videos that look straight down, or nearly so. Frames that show little new were left out. Clips are labelled in six videos where they are large enough to recognise; the others only teach the model what a track looks like.
+- **Photos (11).** Free photos of other railways, one per place. Several are close-ups, because the drone frames show clips mostly from higher up. These are used at several scales.
+- **UAV-RSOD (10 frames).** Drone frames from a lower height, where clips look larger. 309 of the 315 frames in that data set show the same 10 to 12 m of track. Ten frames already cover this stretch; more would only repeat the same clips and outweigh the other railways.
+
+How they were labelled:
+
+- **Labels:** semi-automatic. The rail lines were read off enlarged crops. A script then found the sleepers, placed a box at every clip seat and aligned it to the average clip image. No model predictions were used for the validation and test labels, so they are independent of the detector.
+- **Rules:** clips that are covered or too dark to see are not labelled, and neither are spiked tie plates. Bolted clamp plates count as fasteners.
+- **Check:** all 118 training images were checked twice on enlarged previews before training. This removed about 190 of 3,900 clip labels, mostly boxes on clips that cannot be seen.
+
+Videos for training: [2530263](https://www.pexels.com/video/2530263/), [4066339](https://www.pexels.com/video/4066339/), [4336523](https://www.pexels.com/video/4336523/), [5558756](https://www.pexels.com/video/5558756/), [7683200](https://www.pexels.com/video/7683200/), [10398642](https://www.pexels.com/video/10398642/), [12279205](https://www.pexels.com/video/12279205/), [12503598](https://www.pexels.com/video/12503598/), [12622437](https://www.pexels.com/video/12622437/), [12784431](https://www.pexels.com/video/12784431/), [12784810](https://www.pexels.com/video/12784810/), [12982966](https://www.pexels.com/video/12982966/), [12982977](https://www.pexels.com/video/12982977/), [13610877](https://www.pexels.com/video/13610877/), [14007428](https://www.pexels.com/video/14007428/), [14038348](https://www.pexels.com/video/14038348/), [14212221](https://www.pexels.com/video/14212221/), [15497638](https://www.pexels.com/video/15497638/), [15602504](https://www.pexels.com/video/15602504/), [15980927](https://www.pexels.com/video/15980927/), [16808977](https://www.pexels.com/video/16808977/), [17218255](https://www.pexels.com/video/17218255/). Validation: [13914669](https://www.pexels.com/video/13914669/). Test: [12991072](https://www.pexels.com/video/12991072/), [13682353](https://www.pexels.com/video/13682353/).
+
+Photos: Pexels [17402494](https://www.pexels.com/photo/17402494/) (franki frank), [38730217](https://www.pexels.com/photo/38730217/) (giantasparagus), [7094428](https://www.pexels.com/photo/7094428/) (muhammed emin topaloglu), [5777587](https://www.pexels.com/photo/5777587/) (swd001), [3947562](https://www.pexels.com/photo/3947562/) (tomfisk), [22302791](https://www.pexels.com/photo/22302791/) (vasilis karkalas); Pixabay [2009906](https://pixabay.com/photos/2009906/) (pat_loonytoon), [140842](https://pixabay.com/photos/140842/) (mard), [3917559](https://pixabay.com/photos/3917559/) (u_toi0ksn6); Wikimedia Commons [Gleisrost mit Bockschwelle](https://commons.wikimedia.org/wiki/File:C01_258_Gleisrost_mit_Bockschwelle.jpg) (Falk2, CC BY-SA 4.0), [Oberbau W](https://commons.wikimedia.org/wiki/File:S1824_Oberbau_W_(umspurbar),_Regelspurstellung.jpg) (Falk2, CC BY-SA 3.0).
+
 ## Troubleshooting
 
 - **Ultralytics saves to `runs/detect/models/...` and `best.pt` is not found.** Ultralytics 8.4 nests a relative `project` path under `runs/detect/`. Pass an absolute path: `project=Path("models").resolve()`.
 - **Training diverges: the class loss explodes and validation turns to NaN.** With a batch of 4, the Ultralytics defaults start the bias learning rate at 0.1 and update the weights only once every 16 batches. Set `optimizer="AdamW"`, `lr0=0.0005`, `warmup_bias_lr=0.0` and `nbs` equal to the batch size.
 - **The track centre line zigzags.** A mask can consist of several pieces, and Ultralytics joins them into one polygon. Keep only the largest piece before computing the centre (`largest_piece` in `train_rail.ipynb`).
+- **Close to the ground, clips of the right rail are never found.** The strips were cut off at 1280 px, so once the track was wider than about 670 px, the second rail was outside the strip. Keep the whole track width and let Ultralytics shrink the strip; the clips are large enough there.
+- **Close to the ground, a vertical track is treated as a horizontal one.** When only a short piece is in view, the track is wider than long, and comparing the two lengths gives the wrong direction. First check which way the outline reaches from one image edge to the other (`is_horizontal` in `train_fastener.ipynb`).
 - **Training run as a script on Windows fails when the data loader starts.** Worker processes import the script again. Put the code under `if __name__ == "__main__":`.
 
 ## Quick start

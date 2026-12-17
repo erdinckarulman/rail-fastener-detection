@@ -1,6 +1,3 @@
 camera,data,class,precision,recall,map50,map50_95
 front,photos,track,0.938,0.781,0.801,0.501
 front,photos,train,0.872,0.667,0.727,0.486
-belly,drone frames,track,1.000,0.973,0.970,0.809
-belly,drone frames,fastener,0.992,0.984,0.999,0.625
-belly,single-rail images,fastener,1.000,1.000,1.000,0.913

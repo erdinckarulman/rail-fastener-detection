@@ -1,3 +1,0 @@
-model,head,split,uav_track_p,uav_track_r,uav_track_map50,uav_track_map50_95,uav_fastener_p,uav_fastener_r,uav_fastener_map50,uav_fastener_map50_95,uav_mean_map50_95,rfs_fastener_p,rfs_fastener_r,rfs_fastener_map50,rfs_fastener_map50_95,empty_seats_called_fastener
-belly_camera_yolo26,nms,val,0.974,0.994,0.998,0.823,0.988,0.98,0.994,0.631,0.727,1.0,1.0,1.0,0.909,0/20
-belly_camera_yolo26,nms-free,val,0.97,0.973,0.993,0.811,0.994,0.966,0.988,0.63,0.721,1.0,1.0,1.0,0.912,0/20
