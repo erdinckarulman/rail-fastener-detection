@@ -6,26 +6,24 @@
 
 A drone-based inspection system for railway fasteners: one model keeps the drone centred over the track, one finds the fasteners and flags empty clip seats, and one confirms on a close-up that the clip is missing.
 
+## Demo
+
+<img src="results/system_demo.webp" alt="Demo: the front camera follows the track, the ground camera finds the fasteners and flags an empty seat, and Xception confirms on the close-up that the clip is missing" width="100%">
+
+*All three models on one simulated flight. Every outline, box and probability is real model output, but the flight is not: the drone slows down, stops and descends because the video was made that way, not because a model told it to. Front camera: a real drone video ([Pexels 13523267](https://www.pexels.com/video/13523267/), Pexels License) with edited speed for the first 16 seconds, then an AI-generated descent. Ground camera: AI-generated (Seedance 2.5), with one clip removed by editing. No model was trained on these videos. The demo shows how the stages work together, not how accurate they are; for that, see the [results](#results) on real photos and videos.*
+
 ## The three models
 
 ### 1. Front camera: rail following
 
-<img src="results/front_camera_demo.webp" alt="Front camera demo" width="100%">
-
-*Model output on a drone video it never saw during training. Tracks are lettered A, B, C from left to right; side tracks are sometimes cut short or missed. The white line is the track centre. `TRAIN AHEAD` appears when a train is close, that is, when its outline covers more than 6% of the image; the drone should then keep its distance. The flight itself is from the original video and is not controlled by the model. Video: [Pexels 14179365](https://www.pexels.com/video/14179365/) (Pexels License).*
-
 The camera looks forward and down along the track, from take-off until the reported section. The model is YOLO26s-seg, a segmentation model: it returns the outline of each object, not just a box.
 
-- **Finds:** every visible track and every train.
+- **Finds:** every visible track and every train. A train counts as close when its outline covers more than 6% of the image; the drone should then keep its distance.
 - **Gives:** the sideways offset and the angle of the track to follow, both computed from its outline. A Kalman filter smooths them from frame to frame. They are meant to keep the drone centred over the rails.
 - **Trained on:** 151 photos at 960 px, because the far end of a track is too thin at the default 640 px.
 - **Test result:** 94% of the tracks it reports are correct, and it finds 78% of all tracks ([details](#rail-following-front-camera)).
 
 ### 2. Ground camera: fastener finding
-
-<img src="results/ground_camera_demo.webp" alt="Ground camera demo" width="100%">
-
-*Drone descent video that the model never saw during training. Blue is the track outline from the model, green are the clips it finds, with the confidence of the model. Synthetic defect: twelve clips removed by editing, the outer and the inner clip of the left rail on six sleepers. The six outer seats are flagged as they come closer. The six inner ones lie in deep shadow and are not judged. One intact clip is flagged by mistake for four frames. The Xception step is not run in this video. Video: [Pexels 4907960](https://www.pexels.com/video/4907960/) (Pexels License), reversed.*
 
 The camera looks straight down at the reported section. This is a second YOLO26s-seg model, trained separately.
 
@@ -37,16 +35,16 @@ The camera looks straight down at the reported section. This is a second YOLO26s
 
 ### 3. Close-up: clip confirmation
 
-The drone descends over each flagged seat and takes a close-up. Xception, an image classifier, makes the final decision. There is no demo, because its photos may not be redistributed and it has not been run on drone footage yet.
+The drone descends over each flagged seat and takes a close-up. Xception, an image classifier, makes the final decision. It has not been tested on real drone close-ups yet.
 
 - **Decides:** whether the clip in one seat is missing or present. Missing clips go to human inspection.
 - **Trained and tested on:** 211 clip seats cropped from 155 phone photos, with every seat tested by a model that never saw it. Some crops are turned gray during training, so that the model learns the shape of the clip and not only its blue paint.
-- **Test result:** it finds 97% of the missing clips, with 1.4% false alarms, averaged over three training runs ([details](#clip-confirmation-xception)).
-- **Background:** I trained the first version in 2024 with the published code of [ECARRNet](https://doi.org/10.3390/ai5020024). That code had a data leak, so I rebuilt this stage in 2026 ([what changed](#what-changed-since-the-2024-version)).
+- **Test result:** it finds 99% of the missing clips, with no false alarms among 122 intact ones, in each of three training runs ([details](#clip-confirmation-xception)).
+- **Background:** I developed this stage in spring 2024 with the published code of [ECARRNet](https://doi.org/10.3390/ai5020024) on the Kaggle data set from 2020. In 2026 I ported it to PyTorch and fixed the data leakage in that code ([what changed](#what-changed-since-the-2024-version)).
 
 ## How the system works
 
-This is a research and development project. It began in 2024 with a clip classifier. In 2026 I rebuilt that classifier, added the two camera models and designed the workflow around them, from the acoustic trigger to the final decision.
+This is a research and development project. It began in 2024 with a clip classifier. In 2026 I fixed the data leakage in that classifier, added the two camera models and designed the workflow around them, from the acoustic trigger to the final decision.
 
 ```mermaid
 flowchart LR
@@ -60,7 +58,7 @@ flowchart LR
 
 The trigger comes from two acoustic units about 1 km apart, which send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
 
-**Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately, on photos and videos, and do not run as one pipeline yet.
+**Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately. They run together only in the demo above, on a prepared video, and do not control a drone.
 
 ## Methods
 
@@ -89,7 +87,8 @@ The trigger comes from two acoustic units about 1 km apart, which send sound thr
 - [x] Fastener finding: train YOLO26 coarse-to-fine and score it on railways it never saw
 - [ ] Fastener finding: test on real missing clips
 - [x] Clip confirmation: label the photos per clip seat, train Xception and test it with five-fold cross-validation
-- [ ] Connect the stages and build a demo
+- [x] Run the three models together on a simulated flight
+- [ ] Let the models control the flight
 - [ ] Link the acoustic system to the drone
 - [ ] Test in the field with a real drone
 
@@ -105,7 +104,7 @@ The charts are drawn by `plot_results.ipynb` from the scores saved in `results/`
 
 The test score is lower than the validation score. The likely reason is that the test photos are harder: 18 of the 50 show three or more tracks (2 in validation), and more than half of them come from one photographer. With 50 photos the test score is also only a rough estimate.
 
-**Steering over time.** The scores above are for single photos. In a video, the offset and angle of the followed track also pass through a Kalman filter, shown here on the demo video:
+**Steering over time.** The scores above are for single photos. In a video, the offset and angle of the followed track also pass through a Kalman filter, shown here on a drone video that the model never saw during training ([Pexels 14179365](https://www.pexels.com/video/14179365/)):
 
 <img src="results/steering_filter.png" alt="Track angle over time, single readings and Kalman filter. Nearest track: the mean change per frame drops from 0.30 to 0.04 degrees. Second track: from 1.41 to 0.18 degrees, with 40 of 416 frames predicted." width="100%">
 
@@ -122,7 +121,7 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 - **The test set was used twice.** An earlier version of this model was scored on the same frames once. The training set was enlarged after that. The test played no part in choosing this model or its threshold, and this model was scored once, but the test is no longer completely untouched.
 - **Missed clips.** 10 of the 16 missed clips lie behind one mast shadow: the track outline ends there, so the rest of the track is never searched. Three more are on the last sleeper at the bottom edge of a frame. The other three are detected, but with a box too far off to count.
 - **False alarms.** Five of the six lie on real clips, with a box that is too far off, covers only a part or is a second one for the same clip. The sixth is at the image edge.
-- **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. In the demo, the six outer seats without a clip are flagged, with one false alarm that lasts four frames. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. The rules for this were set on the demo video itself, so the demo shows how it works but does not prove it.
+- **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. The search was also tried on a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/), reversed) from which twelve clips were removed by editing, the outer and the inner one on six sleepers. The six outer seats are flagged, with one false alarm that lasts four frames. The six inner ones lie in deep shadow and are not judged. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. These rules were set on that same video, so this is not proof that they work elsewhere.
 - **Small data.** Clips are labelled in three training videos, eight photos and the ten UAV-RSOD frames, and the test has four frames from two railways. The scores are a first estimate, not proof for any railway.
 - **Shadow.** Clips in deep shadow are often not visible at all. In the first test video, the inner clips of one rail are too dark to label and are not scored. Four more test clips, under a cable or in shadow, cannot be recognised and are left out as well.
 - **Distance.** The model is weaker from higher up, where the track is less than about 190 px wide. Missing clips are not judged there.
@@ -130,30 +129,35 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 
 ### Clip confirmation (Xception)
 
-The classifier judges one clip seat at a time: 211 seats in 155 photos are labelled, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The decision threshold comes from the validation fold.
+The classifier judges one clip seat at a time: 211 seats in 155 photos are labelled, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The model design and the training settings are those of the ECARRNet notebook. The epoch and the decision threshold come from the validation fold.
 
-<img src="results/xception_scores.png" alt="Clip confirmation test scores, mean of three seeds: precision 0.981, recall 0.974, F1 0.977, PR-AUC 0.998. Confusion matrix over all seeds: 260 of 267 missing clips found, 5 of 366 intact clips flagged by mistake." width="100%">
+<img src="results/xception_scores.png" alt="Clip confirmation test scores, mean of three seeds: precision 1.000, recall 0.989, F1 0.994, PR-AUC 0.999. Confusion matrix over all seeds: 264 of 267 missing clips found, none of 366 intact clips flagged by mistake." width="100%">
 
-The whiskers go from the worst to the best of three seeds. mAP does not apply here, because the model classifies a photo and does not locate anything; PR-AUC is the matching measure. On average 97% of the missing clips are found, with 1.4% false alarms.
+The whiskers go from the worst to the best of three seeds. mAP does not apply here, because the model classifies a photo and does not locate anything; PR-AUC is the matching measure. Each seed finds 88 of the 89 missing clips and flags none of the 122 intact ones.
 
-- **Two clip types.** The photos of 14 November show one type, most others a second one. There were no false alarms among the 110 intact clips of 14 November. All of them fall on the 12 intact clips of the second type, which are too few to learn from.
-- **Narrow margins.** Every mistake has a probability between 0.40 and 0.55, and correct answers are often not far from 0.5 either. Validation PR-AUC reaches 1.000 in every run, so it cannot tell a good epoch from a better one; a finer criterion such as validation loss would be the next thing to try. It was not changed after the test result was known.
-- **Small and similar data.** All photos come from one data set, taken with a phone, not a drone.
+- **The one miss.** All three seeds miss the same seat. It is empty, but an intact clip on the next sleeper is visible in the background of the crop.
+- **These seats were tested before.** An earlier model with other training settings was scored on the same 211 seats, and so was this model with a first version of the split. After that run, a wider search found two photos of the same place, taken 18 seconds apart, in different folds. The time limit for grouping was therefore raised from 10 to 30 seconds and all 15 models were trained again. The scores above are from that last run. The reason for repeating it was the split, not the score (265 of 267 found, 2 of 366 false alarms), but the test is no longer untouched.
+- **Two clip types.** The photos of 14 November show one type, most others a second one. Only 12 intact clips of the second type are in the data. None is flagged, but the three intact clips that come closest to being flagged all belong to this type.
+- **No false alarms does not mean none will occur.** With 122 intact seats, a true rate of up to about 2.4% would still fit this result (rule of three).
+- **Not tested on drone close-ups yet.** All photos come from one data set and were taken with a phone from close by. The model needs a real close-up: on five frames of a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/)), which are not close-ups (clips are only about 50 to 90 px wide, some in shadow), it wrongly flagged 20 of 38 intact clips. This is why the drone has to descend before the decision. The close-up in the demo is AI-generated, so it does not count as a test.
 
 #### What changed since the 2024 version
 
-In 2024 I trained an Xception on the same Kaggle data with the notebook [`Xception on fastener.ipynb`](https://github.com/SalmanEunus27/ECARRNET---RAILWAY-FAULT-DETECTION-JOURNAL) from the ECARRNet repository (Eunus et al., [*AI*, 2024](https://doi.org/10.3390/ai5020024)). The score was high but not reliable, because of **data leakage**: copies of the same photo were in both the training and the test data, so the model was partly tested on photos it already knew. In 2026 I kept the original phone photos and the Xception architecture and rebuilt the rest:
+This stage was developed in spring 2024 with the notebook [`Xception on fastener.ipynb`](https://github.com/SalmanEunus27/ECARRNET---RAILWAY-FAULT-DETECTION-JOURNAL) from the ECARRNet repository (Eunus et al., [*AI*, 2024](https://doi.org/10.3390/ai5020024)), on the Kaggle data set from 2020. The score was high but not reliable, because of **data leakage**: copies of the same photo were in both the training and the test data, so the model was partly tested on photos it already knew.
+
+In 2026 the leakage was fixed. The model (Xception, Gaussian noise, a layer of 1024 neurons) and the training settings (Adamax, 50 epochs, batch size 8, 400 px) are still those of the notebook. What changed is how the data is split, labelled and tested:
 
 | | 2024, published notebook | 2026, this repository |
 |---|---|---|
 | **Augmented copies** | Created first, then split at random, so copies of one photo land on both sides | Only original photos are split. Augmentation happens during training, on the training part only |
-| **Photos of the same place** | Not considered | Kept in one group, found by capture time and by SIFT matching with a RANSAC homography |
+| **Photos of the same place** | Not considered | Kept in one group: photos taken within 30 seconds of each other, or matched by SIFT keypoints and a RANSAC homography |
 | **Validation and test** | The same 20% for both | Separate: one fold picks the epoch and the threshold, another is only used for the test |
 | **Amount of test data** | One random split | Five-fold cross-validation with three seeds, so every seat is tested |
 | **Label** | One per photo, although a "defective" photo often shows an intact clip next to a missing one | One per clip seat, which is what the drone has to decide |
-| **Code** | Keras | Written from scratch in PyTorch |
+| **Input** | Pixels divided by 255 | Normalised the way the ImageNet weights expect |
+| **Code** | Keras | Ported to PyTorch |
 
-The scores of the two versions are not compared here, because they answer different questions on different test data. Grouping relies on image matching, so a pair of photos of the same place could still have been missed.
+The scores of the two versions are not compared here, because they answer different questions on different test data. Ten of the 155 photos have no capture time in their file name. For those, grouping relies on image matching alone, so a pair of photos of the same place could still have been missed.
 
 ## Data
 
