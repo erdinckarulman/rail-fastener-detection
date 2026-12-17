@@ -16,6 +16,10 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 ### 1. Front camera: rail following
 
+<img src="results/front_camera_examples.jpg" alt="Front camera model output on three photos: one track, a track with a train, and two tracks in a curve" width="100%">
+
+*Model output on three validation photos. Blue: track with its centre line, turquoise: train. Tracks are lettered from left to right, and the number is the confidence of the model. Photos from Wikimedia Commons, cropped and drawn on: [Ashish.upadhyay371](https://commons.wikimedia.org/wiki/File:Balotra_City_View_form_Railway_Over_bridge_at_By_Pass.jpg) (CC BY-SA 3.0), [Maurice Pullin](https://commons.wikimedia.org/wiki/File:Looking_west_from_Brook_Road_railway_bridge_-_geograph.org.uk_-_905916.jpg) and [Mat Fascione](https://commons.wikimedia.org/wiki/File:Looking_north_along_the_Midland_Main_Line_-_geograph.org.uk_-_4391036.jpg) (both CC BY-SA 2.0).*
+
 The camera looks forward and down along the track, from take-off until the reported section. The model is YOLO26s-seg, a segmentation model: it returns the outline of each object, not just a box.
 
 - **Finds:** every visible track and every train. A train counts as close when its outline covers more than 6% of the image; the drone should then keep its distance.
@@ -25,6 +29,10 @@ The camera looks forward and down along the track, from take-off until the repor
 
 ### 2. Ground camera: fastener finding
 
+<img src="results/ground_camera_examples.jpg" alt="Ground camera model output on three railways, with a green box around every clip that was found" width="100%">
+
+*Model output on three railways that were not used for training, cut out of the 4K frames. Every green box is a clip the model found, with its confidence. Videos: [Pexels 13914669](https://www.pexels.com/video/13914669/) (validation), [12991072](https://www.pexels.com/video/12991072/) and [13682353](https://www.pexels.com/video/13682353/) (test), Pexels License.*
+
 The camera looks straight down at the reported section. This is a second YOLO26s-seg model, trained separately.
 
 - **Finds:** the track and the spring clips that hold the rails.
@@ -32,14 +40,19 @@ The camera looks straight down at the reported section. This is a second YOLO26s
 - **How:** coarse-to-fine. The track is found in a shrunken copy of the 4K frame, the clips in full-resolution strips cut along that track.
 - **Trained on:** 118 labelled images with 3,733 clips: 97 frames from 22 drone videos, 11 photos and 10 frames of the UAV-RSOD data set.
 - **Test result:** on two railways it never saw, it finds 95% of the clips, and 98% of its detections are correct ([details](#fastener-finding-ground-camera)).
+- **Known problem:** it still mistakes real empty seats for clips when the iron holder of the clip is left in place ([details](#fastener-finding-ground-camera)).
 
 ### 3. Close-up: clip confirmation
 
-The drone descends over each flagged seat and takes a close-up. Xception, an image classifier, makes the final decision. It has not been tested on real drone close-ups yet.
+<img src="results/clip_confirmation_examples.jpg" alt="Xception output on three clip seats: a missing clip with probability 1.00, and two intact clips with probability 0.09 and 0.00" width="100%">
+
+*Three correct decisions on photos from other sources than the training data: a real missing clip and an intact one from drone frames ([UAV-RSOD](https://doi.org/10.5281/zenodo.12606374), Rampriya et al., CC BY 4.0), and an intact clip from a photo by [Falk2](https://commons.wikimedia.org/wiki/File:C01_258_Gleisrost_mit_Bockschwelle.jpg) (CC BY-SA 4.0), cropped. These are selected examples: on such photos the model also flags many intact clips ([details](#clip-confirmation-xception)).*
+
+The drone descends over each flagged seat and takes a close-up. Xception, an image classifier, makes the final decision.
 
 - **Decides:** whether the clip in one seat is missing or present. Missing clips go to human inspection.
 - **Trained and tested on:** 211 clip seats cropped from 155 phone photos, with every seat tested by a model that never saw it. Some crops are turned gray during training, so that the model learns the shape of the clip and not only its blue paint.
-- **Test result:** it finds 99% of the missing clips, with no false alarms among 122 intact ones, in each of three training runs ([details](#clip-confirmation-xception)).
+- **Test result:** it finds 99% of the missing clips, with no false alarms among 122 intact ones, in each of three training runs ([details](#clip-confirmation-xception)). This holds for photos like these. On other railways there are many false alarms.
 - **Background:** I developed this stage in spring 2024 with the published code of [ECARRNet](https://doi.org/10.3390/ai5020024) on the Kaggle data set from 2020. In 2026 I ported it to PyTorch and fixed the data leakage in that code ([what changed](#what-changed-since-the-2024-version)).
 
 ## How the system works
@@ -85,9 +98,10 @@ The trigger comes from two acoustic units about 1 km apart, which send sound thr
 - [x] Rail following: train YOLO26 with three seeds and score it on the test set
 - [x] Fastener finding: build a data set from 4K drone videos, photos and UAV-RSOD frames and label tracks and clips
 - [x] Fastener finding: train YOLO26 coarse-to-fine and score it on railways it never saw
-- [ ] Fastener finding: test on real missing clips
+- [ ] Fastener finding: correct the labels of real empty seats, train again and test on real missing clips
 - [x] Clip confirmation: label the photos per clip seat, train Xception and test it with five-fold cross-validation
 - [x] Run the three models together on a simulated flight
+- [ ] Clip confirmation: add photos of other railways and clip types
 - [ ] Let the models control the flight
 - [ ] Link the acoustic system to the drone
 - [ ] Test in the field with a real drone
@@ -122,6 +136,7 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 - **Missed clips.** 10 of the 16 missed clips lie behind one mast shadow: the track outline ends there, so the rest of the track is never searched. Three more are on the last sleeper at the bottom edge of a frame. The other three are detected, but with a box too far off to count.
 - **False alarms.** Five of the six lie on real clips, with a box that is too far off, covers only a part or is a second one for the same clip. The sixth is at the image edge.
 - **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. The search was also tried on a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/), reversed) from which twelve clips were removed by editing, the outer and the inner one on six sleepers. The six outer seats are flagged, with one false alarm that lasts four frames. The six inner ones lie in deep shadow and are not judged. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. These rules were set on that same video, so this is not proof that they work elsewhere.
+- **Real empty seats are not flagged yet.** Six seats in the UAV-RSOD training frames, probably two places seen several times, turned out to have no clip. They had been labelled as clips by mistake, and the model detects all six as clips, with a confidence of 0.60 to 0.72. The iron holder of the clip is still there and looks similar. In the demo and in the edited video above, only bare concrete is left after the removal, which is easier. The labels have to be corrected and the model trained again.
 - **Small data.** Clips are labelled in three training videos, eight photos and the ten UAV-RSOD frames, and the test has four frames from two railways. The scores are a first estimate, not proof for any railway.
 - **Shadow.** Clips in deep shadow are often not visible at all. In the first test video, the inner clips of one rail are too dark to label and are not scored. Four more test clips, under a cable or in shadow, cannot be recognised and are left out as well.
 - **Distance.** The model is weaker from higher up, where the track is less than about 190 px wide. Missing clips are not judged there.
@@ -139,7 +154,7 @@ The whiskers go from the worst to the best of three seeds. mAP does not apply he
 - **These seats were tested before.** An earlier model with other training settings was scored on the same 211 seats, and so was this model with a first version of the split. After that run, a wider search found two photos of the same place, taken 18 seconds apart, in different folds. The time limit for grouping was therefore raised from 10 to 30 seconds and all 15 models were trained again. The scores above are from that last run. The reason for repeating it was the split, not the score (265 of 267 found, 2 of 366 false alarms), but the test is no longer untouched.
 - **Two clip types.** The photos of 14 November show one type, most others a second one. Only 12 intact clips of the second type are in the data. None is flagged, but the three intact clips that come closest to being flagged all belong to this type.
 - **No false alarms does not mean none will occur.** With 122 intact seats, a true rate of up to about 2.4% would still fit this result (rule of three).
-- **Not tested on drone close-ups yet.** All photos come from one data set and were taken with a phone from close by. The model needs a real close-up: on five frames of a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/)), which are not close-ups (clips are only about 50 to 90 px wide, some in shadow), it wrongly flagged 20 of 38 intact clips. This is why the drone has to descend before the decision. The close-up in the demo is AI-generated, so it does not count as a test.
+- **Many false alarms on other railways.** All training photos come from one data set and were taken with a phone from close by. As a first check, the seed 0 models were run on labelled clips from other sources, at a threshold of 0.5. All six real empty seats in the UAV-RSOD frames are recognised, but 117 of 158 other seats there are flagged too, nearly all of them with the clip in place. These clips are only about 35 to 75 px wide. On two photos from Wikimedia Commons with larger clips (100 to 200 px), 22 of 40 intact clips are flagged, 20 of them of a bolted type that is not in the training data. The model therefore needs close-ups and training photos from more railways. The close-up in the demo is AI-generated, so it does not count as a test.
 
 #### What changed since the 2024 version
 
@@ -219,4 +234,4 @@ Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` 
 
 ## License
 
-Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0. Dataset licenses are listed above.
+Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0. Dataset licenses are listed above. The example pictures in `results/` keep the licenses of their photos, given in the captions.
