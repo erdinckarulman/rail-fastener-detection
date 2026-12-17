@@ -42,10 +42,11 @@ The drone descends over each flagged seat and takes a close-up. Xception, an ima
 - **Decides:** whether the clip in one seat is missing or present. Missing clips go to human inspection.
 - **Trained and tested on:** 211 clip seats cropped from 155 phone photos, with every seat tested by a model that never saw it. Some crops are turned gray during training, so that the model learns the shape of the clip and not only its blue paint.
 - **Test result:** it finds 97% of the missing clips, with 1.4% false alarms, averaged over three training runs ([details](#clip-confirmation-xception)).
+- **Background:** I trained the first version in 2024 with the published code of [ECARRNet](https://doi.org/10.3390/ai5020024). That code had a data leak, so I rebuilt this stage in 2026 ([what changed](#what-changed-since-the-2024-version)).
 
 ## How the system works
 
-This is a research and development project. I trained the three models in 2026 as the vision part of an end-to-end inspection workflow, from the acoustic trigger to the final decision.
+This is a research and development project. It began in 2024 with a clip classifier. In 2026 I rebuilt that classifier, added the two camera models and designed the workflow around them, from the acoustic trigger to the final decision.
 
 ```mermaid
 flowchart LR
@@ -138,6 +139,21 @@ The whiskers go from the worst to the best of three seeds. mAP does not apply he
 - **Two clip types.** The photos of 14 November show one type, most others a second one. There were no false alarms among the 110 intact clips of 14 November. All of them fall on the 12 intact clips of the second type, which are too few to learn from.
 - **Narrow margins.** Every mistake has a probability between 0.40 and 0.55, and correct answers are often not far from 0.5 either. Validation PR-AUC reaches 1.000 in every run, so it cannot tell a good epoch from a better one; a finer criterion such as validation loss would be the next thing to try. It was not changed after the test result was known.
 - **Small and similar data.** All photos come from one data set, taken with a phone, not a drone.
+
+#### What changed since the 2024 version
+
+In 2024 I trained an Xception on the same Kaggle data with the notebook [`Xception on fastener.ipynb`](https://github.com/SalmanEunus27/ECARRNET---RAILWAY-FAULT-DETECTION-JOURNAL) from the ECARRNet repository (Eunus et al., [*AI*, 2024](https://doi.org/10.3390/ai5020024)). The score was high but not reliable, because of **data leakage**: copies of the same photo were in both the training and the test data, so the model was partly tested on photos it already knew. In 2026 I kept the original phone photos and the Xception architecture and rebuilt the rest:
+
+| | 2024, published notebook | 2026, this repository |
+|---|---|---|
+| **Augmented copies** | Created first, then split at random, so copies of one photo land on both sides | Only original photos are split. Augmentation happens during training, on the training part only |
+| **Photos of the same place** | Not considered | Kept in one group, found by capture time and by SIFT matching with a RANSAC homography |
+| **Validation and test** | The same 20% for both | Separate: one fold picks the epoch and the threshold, another is only used for the test |
+| **Amount of test data** | One random split | Five-fold cross-validation with three seeds, so every seat is tested |
+| **Label** | One per photo, although a "defective" photo often shows an intact clip next to a missing one | One per clip seat, which is what the drone has to decide |
+| **Code** | Keras | Written from scratch in PyTorch |
+
+The scores of the two versions are not compared here, because they answer different questions on different test data. Grouping relies on image matching, so a pair of photos of the same place could still have been missed.
 
 ## Data
 
