@@ -1,12 +1,16 @@
 # Rail Fastener Defect Detection
 
+<img src="results/system_animation.webp" alt="System animation" width="100%">
+
+*Concept animation of the intended workflow, not model output. The acoustic signal and the distances are illustrative.*
+
 A drone system that flies along a railway, finds the clips that hold the rails, and flags the ones that are missing. Three models do the work: one keeps the drone over the track, one finds the clips, and one confirms a missing clip on a close-up.
 
 <img src="results/system_demo.webp" alt="Demo: the front camera follows the track, the ground camera finds the fasteners and flags an empty seat, and Xception confirms on the close-up that the clip is missing" width="100%">
 
-*All three models on one simulated flight ([`run_system.ipynb`](run_system.ipynb)). Every outline, box and probability is real model output, and so are the stage changes. The flight is not: the front view is a real drone video ([Pexels 13523267](https://www.pexels.com/video/13523267/)) with an AI-generated descent, and the ground view is AI-generated with one clip removed by editing. The drone does not actually react to the models.*
+*All three models on one simulated flight ([`run_system.ipynb`](run_system.ipynb)). Every outline, box and probability is real model output, and so are the stage changes. The flight is not: the front view is a real drone video ([Pexels 13523267](https://www.pexels.com/video/13523267/)) (Pexels License) with an AI-generated descent, and the ground view is AI-generated (Seedance 2.5) with one clip removed by editing. The drone does not actually react to the models.*
 
-## What I built
+## How it works
 
 ```mermaid
 flowchart LR
@@ -25,7 +29,27 @@ An acoustic system on the rail reports a possible fault to within about ±100 m.
 | Ground camera, YOLO26s-seg | Finds the clips in 4K frames and flags seats where a clip should be | 95% of clips found, 98% of detections correct, on two railways it never saw |
 | Close-up, Xception | Decides whether the clip in one seat is missing | 88 of 89 missing clips found, none of 122 intact clips flagged |
 
-## The data sets I built
+## Model outputs
+
+**Front camera: rail following.** Outlines every track and train; the offset and angle of the nearest track steer the drone, smoothed by a Kalman filter.
+
+<img src="results/front_camera_examples.jpg" alt="Front camera model output on three photos: one track, a track with a train, and two tracks in a curve" width="100%">
+
+*Model output on three validation photos. Blue: track with its centre line, turquoise: train. Tracks are lettered from left to right, and the number is the confidence of the model. Photos from Wikimedia Commons, cropped and drawn on: [Ashish.upadhyay371](https://commons.wikimedia.org/wiki/File:Balotra_City_View_form_Railway_Over_bridge_at_By_Pass.jpg) (CC BY-SA 3.0), [Maurice Pullin](https://commons.wikimedia.org/wiki/File:Looking_west_from_Brook_Road_railway_bridge_-_geograph.org.uk_-_905916.jpg) and [Mat Fascione](https://commons.wikimedia.org/wiki/File:Looking_north_along_the_Midland_Main_Line_-_geograph.org.uk_-_4391036.jpg) (both CC BY-SA 2.0).*
+
+**Ground camera: fastener finding.** Finds the track in a shrunken 4K frame, then every clip in full-resolution strips along it. Seats in the pattern without a clip are flagged.
+
+<img src="results/ground_camera_examples.jpg" alt="Ground camera model output on three railways, with a green box around every clip that was found" width="100%">
+
+*Model output on three railways that were not used for training, cut out of the 4K frames. Every green box is a clip the model found, with its confidence. Videos: [Pexels 13914669](https://www.pexels.com/video/13914669/) (validation), [12991072](https://www.pexels.com/video/12991072/) and [13682353](https://www.pexels.com/video/13682353/) (test), Pexels License.*
+
+**Close-up: clip confirmation.** After the drone descends, Xception decides whether the clip in the flagged seat is missing.
+
+<img src="results/clip_confirmation_examples.jpg" alt="Xception output on three clip seats: a missing clip with probability 1.00, and two intact clips with probability 0.09 and 0.00" width="100%">
+
+*Three correct decisions on photos from other sources than the training data: a real missing clip and an intact one from drone frames ([UAV-RSOD](https://doi.org/10.5281/zenodo.12606374), Rampriya et al., CC BY 4.0), and an intact clip from a photo by [Falk2](https://commons.wikimedia.org/wiki/File:C01_258_Gleisrost_mit_Bockschwelle.jpg) (CC BY-SA 4.0), cropped. These are selected examples: on such photos the model also flags many intact clips.*
+
+## The data sets
 
 Two of the three models had no usable public data, so I built the data sets myself. This took more time than anything else in the project.
 
@@ -33,27 +57,21 @@ Two of the three models had no usable public data, so I built the data sets myse
 - **Ground camera: 125 images, 4,201 clips.** There was no public set of top-down 4K drone frames with labelled clips either. I went through free 4K drone videos that look straight down and picked frames by hand, about one every five seconds, skipping frames that showed nothing new: 104 frames from 25 videos. I added 11 photos of other railways and 10 frames of the UAV-RSOD data set (only 10, because 309 of its 315 frames show the same 10–12 m of track). The clip boxes were placed semi-automatically from the rails and sleepers, and every training image was then checked twice on enlarged previews, which removed about 190 wrong boxes. The validation and test labels use no model predictions.
 - **Close-up: 211 clip seats in 155 photos.** The Kaggle data labels a whole photo as "defective", although such a photo often shows an intact clip next to the missing one. The labels were changed to one per clip seat (89 missing, 122 intact), which is the decision the drone actually has to make.
 
-## Problems and how I solved them
+## Main challenges
 
-**My 2024 classifier had data leakage.** I built the first version of the close-up stage in 2024 with the published [ECARRNet](https://doi.org/10.3390/ai5020024) notebook. Its score was high, but augmented copies of the same photo were in both training and test. In 2026 I kept the model and settings, but split only original photos, grouped photos of the same place (taken within 30 seconds, or matched with SIFT keypoints and RANSAC), and tested every seat once with five-fold cross-validation.
+**Data leakage in the original classifier.** The first version of the close-up stage (2024) was built on the published [ECARRNet](https://doi.org/10.3390/ai5020024) notebook and scored very high, but augmented copies of the same photo were in both training and test. The 2026 rebuild keeps the model and training settings, but splits only original photos, keeps photos of the same place in one group (taken within 30 seconds, or matched with SIFT keypoints and a RANSAC homography), and tests every clip seat once with grouped five-fold cross-validation over three seeds.
 
-**Clips are too small in a shrunken 4K frame.** A clip is about 40 px wide in 4K, but only 13 px once the frame is shrunk to 1280 px. I made the detection coarse-to-fine: the model finds the track in a small copy of the frame, then searches strips cut along the track at full resolution.
+**Small objects in 4K frames.** A clip is about 40 px wide in a 4K frame, but only 13 px once the frame is shrunk to the model's 1280 px input. Detection is therefore coarse-to-fine: the track is found in a shrunken copy, and the clips in full-resolution strips cut along it.
 
-**A detector cannot report what isn't there.** A missing clip has no box. I used the regular pattern instead: four clips on every sleeper, so a seat in the pattern without a clip is a suspect. A seat is flagged only when it is empty in nearly every frame it is seen in, so one blurry frame does not raise an alarm.
+**Detecting something that is absent.** A missing clip has no box to detect. The search uses the regular pattern of four clips per sleeper instead, and a seat is flagged only when it is empty in nearly every frame it is seen in, so a single blurred frame does not raise an alarm.
 
-**The steering signal jumped around.** When part of the track mask was missing, a least-squares line tilted, and single frames jittered. A median-of-slopes line fit and a Kalman filter that ignores readings that don't fit fixed both: the frame-to-frame change of the angle dropped from 0.30 to 0.04 degrees.
+**A stable steering signal.** A partly missing track mask tilted a least-squares centre line, and single-frame readings jittered. A median-of-slopes fit and a Kalman filter with Mahalanobis gating reduced the frame-to-frame change of the angle from 0.30 to 0.04 degrees.
 
-**Training blew up to NaN.** With a batch of 4, the Ultralytics defaults start with a very high bias learning rate. Switching to AdamW with a lower learning rate and no bias warm-up made training stable.
+**Diverging training on small batches.** With a batch of 4, the Ultralytics defaults start the bias learning rate at 0.1, and training ended in NaN. AdamW with a lower learning rate, no bias warm-up and the nominal batch size set to the real one made it stable.
 
-**Some of my labels were wrong.** A late second check found 29 empty seats labelled as clips, because the iron holder was still there. I corrected the labels and recounted the validation score. The model itself still mistakes these holders for clips; 15 training examples were not enough to fix it.
+**Reliable numbers from little data.** The test sets are small, so the front camera and the classifier were trained with three seeds and the spread is reported, and every threshold was chosen on validation data, never on the test. The ground camera threshold was kept after the test, even when corrected labels later favoured a different one on validation.
 
-## What I learned
-
-- A high score means nothing until I know how the data was split. My own 2024 result taught me that.
-- Looking at the data finds more problems than tuning the model does.
-- With small data, one number is not enough. I trained with three seeds and report the spread, and I treat "no false alarms in 122" as "up to about 2.4%".
-- A test set can only be used once. I kept the thresholds fixed after testing, even when a better one became visible.
-- Simple geometry is worth a lot next to a model: the sleeper pattern, a robust line fit and a Kalman filter do what the networks alone can't.
+**Empty holders that look like clips (open).** A second label check found 29 empty seats where the iron holder is still in place, labelled as clips by mistake. The labels are corrected, but the model still calls these holders clips: 15 training examples are not enough, and more real examples are needed.
 
 ## Limits
 
@@ -87,11 +105,6 @@ The front-camera photos are in [`data/front`](data/front) with their outlines; e
 
 Training data: [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., Kaggle), [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., CC BY 4.0), and free drone videos and photos from Pexels, Pixabay and Wikimedia Commons.
 
-Pictures in [`results/`](results):
-
-- `system_demo.webp`: [Pexels 13523267](https://www.pexels.com/video/13523267/) (Pexels License); the descent and the ground view are AI-generated (Seedance 2.5).
-- `front_camera_examples.jpg`: Wikimedia Commons photos by [Ashish.upadhyay371](https://commons.wikimedia.org/wiki/File:Balotra_City_View_form_Railway_Over_bridge_at_By_Pass.jpg) (CC BY-SA 3.0), [Maurice Pullin](https://commons.wikimedia.org/wiki/File:Looking_west_from_Brook_Road_railway_bridge_-_geograph.org.uk_-_905916.jpg) and [Mat Fascione](https://commons.wikimedia.org/wiki/File:Looking_north_along_the_Midland_Main_Line_-_geograph.org.uk_-_4391036.jpg) (both CC BY-SA 2.0), cropped and drawn on.
-- `ground_camera_examples.jpg`: Pexels videos [13914669](https://www.pexels.com/video/13914669/), [12991072](https://www.pexels.com/video/12991072/) and [13682353](https://www.pexels.com/video/13682353/) (Pexels License).
-- `clip_confirmation_examples.jpg`: drone frames from [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., CC BY 4.0) and a photo by [Falk2](https://commons.wikimedia.org/wiki/File:C01_258_Gleisrost_mit_Bockschwelle.jpg) (CC BY-SA 4.0), cropped.
+The pictures in [`results/`](results) are credited in their captions above.
 
 Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0, and so are the YOLO weights in `models/`. The photos keep their own licenses.
