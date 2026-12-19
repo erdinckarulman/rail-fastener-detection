@@ -1,16 +1,24 @@
 # Virtual environment
 .venv/
 
-# Dataset and model weights (too large for GitHub)
-data/
-models/
-runs/
-*.pt
-*.pth
-
 # Python cache
 __pycache__/
 
 # OS / editor
 Thumbs.db
 .vscode/
+
+# Data: only the freely licensed front camera photos are published.
+# Kaggle photos have no open licence; Pexels and Pixabay frames may not be redistributed;
+# the demo videos are larger than GitHub allows; built/ is rebuilt by the notebooks.
+data/*
+!data/README.txt
+!data/front/
+data/front/preview/
+data/front/images/pexels_*
+
+# Models: final weights only (one Xception fold; the other 14 are too large for the repo)
+models/*/*/
+models/xception/*
+!models/xception/xception_fold0_s0.pt
+runs/

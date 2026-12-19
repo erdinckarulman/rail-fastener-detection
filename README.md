@@ -136,7 +136,7 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 - **Missed clips.** 10 of the 16 missed clips lie behind one mast shadow: the track outline ends there, so the rest of the track is never searched. Three more are on the last sleeper at the bottom edge of a frame. The other three are detected, but with a box too far off to count.
 - **False alarms.** Five of the six lie on real clips, with a box that is too far off, covers only a part or is a second one for the same clip. The sixth is at the image edge.
 - **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. The search was also tried on a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/), reversed) from which twelve clips were removed by editing, the outer and the inner one on six sleepers. The six outer seats are flagged, with one false alarm that lasts four frames. The six inner ones lie in deep shadow and are not judged. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. These rules were set on that same video, so this is not proof that they work elsewhere.
-- **Real empty seats are not flagged.** A second check of all clip labels large enough to judge found 29 seats with the iron holder still in place but no clip, labelled as clips by mistake: 15 in the training images and 14 in the validation video (seven places, each seen in two frames). The labels are corrected in `ground_labels.json`, where these seats are listed as `empty`, and the validation score above counts them as false alarms. The model calls all 14 empty seats in the validation video clips, with a confidence of 0.38 to 0.70, so none of them is flagged; the holder looks much like a clip from above. In the demo and in the edited video above, only bare concrete is left after the removal, which is easier. Training again with the corrected labels was not enough: 15 examples are too few. More real or synthetic empty seats are needed.
+- **Real empty seats are not flagged.** A second check of all clip labels large enough to judge found 29 seats with the iron holder still in place but no clip, labelled as clips by mistake: 15 in the training images and 14 in the validation video (seven places, each seen in two frames). The labels are corrected in `labels/ground_labels.json`, where these seats are listed as `empty`, and the validation score above counts them as false alarms. The model calls all 14 empty seats in the validation video clips, with a confidence of 0.38 to 0.70, so none of them is flagged; the holder looks much like a clip from above. In the demo and in the edited video above, only bare concrete is left after the removal, which is easier. Training again with the corrected labels was not enough: 15 examples are too few. More real or synthetic empty seats are needed.
 - **Small data.** Clips are labelled in three training videos, eight photos and the ten UAV-RSOD frames, and the test has four frames from two railways. The scores are a first estimate, not proof for any railway.
 - **Shadow.** Clips in deep shadow are often not visible at all. In the first test video, the inner clips of one rail are too dark to label and are not scored. Four more test clips, under a cable or in shadow, cannot be recognised and are left out as well.
 - **Distance.** The model is weaker from higher up, where the track is less than about 190 px wide. Missing clips are not judged there.
@@ -144,7 +144,7 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 
 ### Clip confirmation (Xception)
 
-The classifier judges one clip seat at a time: 211 seats in 155 photos are labelled, 89 with a missing clip and 122 with the clip in place (`clip_seats.csv`). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The model design and the training settings are those of the ECARRNet notebook. The epoch and the decision threshold come from the validation fold.
+The classifier judges one clip seat at a time: 211 seats in 155 photos are labelled, 89 with a missing clip and 122 with the clip in place ([`labels/clip_seats.csv`](labels/clip_seats.csv)). Photos of the same place are kept together, and five-fold cross-validation tests every seat once, with a model that never saw that place. The model design and the training settings are those of the ECARRNet notebook. The epoch and the decision threshold come from the validation fold.
 
 <img src="results/xception_scores.png" alt="Clip confirmation test scores, mean of three seeds: precision 1.000, recall 0.989, F1 0.994, PR-AUC 0.999. Confusion matrix over all seeds: 264 of 267 missing clips found, none of 366 intact clips flagged by mistake." width="100%">
 
@@ -184,7 +184,7 @@ The scores of the two versions are not compared here, because they answer differ
 | Fastener finding | [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., [Scientific Data, 2024](https://doi.org/10.1038/s41597-024-03952-3)) | 10 of its 315 frames, 157 clips, labelled again for this project | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
-The images are not redistributed. The labels for fastener finding are in `ground_labels.json`.
+The rail-following photos are included in [`data/front`](data/front) with their outlines; the author, license and link of every photo are in [`data/front/sources`](data/front/sources). Five frames of a Pexels video are left out, but their labels are there. The other images are not redistributed: the Kaggle photos have no open license, and Pexels and Pixabay frames may not be shared as a collection. Their labels are in [`labels/`](labels).
 
 ### How the rail-following set was built
 
@@ -232,6 +232,8 @@ pip install -r requirements.txt
 
 Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). `plot_results.ipynb` draws the result charts.
 
+The trained weights are in [`models/`](models): the front camera model with its two extra seeds, the ground camera model and one of the 15 Xception models (fold 0, seed 0). The other 14 Xception models are 1.3 GB together and are not included.
+
 ## License
 
-Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0. Dataset licenses are listed above. The example pictures in `results/` keep the licenses of their photos, given in the captions.
+Code: MIT. Ultralytics YOLO is licensed under AGPL-3.0, and so are the YOLO weights trained with it in `models/`. Dataset licenses are listed above; the photos in `data/front` keep their own licenses. The example pictures in `results/` keep the licenses of their photos, given in the captions.

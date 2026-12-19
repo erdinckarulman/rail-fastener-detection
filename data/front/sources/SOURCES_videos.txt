@@ -1,0 +1,7 @@
+Forward-looking drone videos along railway tracks (front camera / rail-following model).
+pexels_5486798.mp4   https://www.pexels.com/video/drone-footage-of-train-tracks-between-trees-5486798/   Pexels License
+commons_drone_chase.webm  https://commons.wikimedia.org/wiki/File:Aerial_drone_chase_of_a_train.webm   CC BY 3.0, Flykit production
+Only videos published before spring 2024 are used. Pixabay candidates must be checked for date before adding.
+Pexels/Pixabay frames may not be redistributed on their own: publish labels + a download script, not the frames.
+Frames in data/rail_frames/images: 1 per second, long side 1280 px. Kept only forward-looking frames with the track ahead:
+commons_drone_chase 000-006, 020-024, 050-074, 094-098, 104-111; pexels_5486798 all.
