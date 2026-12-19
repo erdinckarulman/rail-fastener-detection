@@ -38,7 +38,7 @@ The camera looks straight down at the reported section. This is a second YOLO26s
 - **Finds:** the track and the spring clips that hold the rails.
 - **Gives:** a list of suspects. Clips form a regular pattern, four on every sleeper, so a seat where no clip is found is flagged.
 - **How:** coarse-to-fine. The track is found in a shrunken copy of the 4K frame, the clips in full-resolution strips cut along that track.
-- **Trained on:** 118 labelled images with 3,733 clips: 97 frames from 22 drone videos, 11 photos and 10 frames of the UAV-RSOD data set.
+- **Trained on:** 118 labelled images with 3,718 clips: 97 frames from 22 drone videos, 11 photos and 10 frames of the UAV-RSOD data set.
 - **Test result:** on two railways it never saw, it finds 95% of the clips, and 98% of its detections are correct ([details](#fastener-finding-ground-camera)).
 - **Known problem:** it still mistakes real empty seats for clips when the iron holder of the clip is left in place ([details](#fastener-finding-ground-camera)).
 
@@ -126,9 +126,9 @@ For the nearest track, the mean change of the angle from one frame to the next d
 
 ### Fastener finding (ground camera)
 
-One YOLO26s-seg model, trained on frames of drone videos and on photos ([data](#how-the-ground-camera-set-was-built)) and used coarse-to-fine, as described under [Methods](#methods). Every video belongs to one split only: one video for validation, two for the test, everything else for training. The test therefore shows railways the model has never seen. The scores are end to end: the strips are cut along the track the model found itself, not along the label. A clip counts as found from 50% overlap with its label. The confidence threshold (0.30) comes from the validation video.
+One YOLO26s-seg model, trained on frames of drone videos and on photos ([data](#how-the-ground-camera-set-was-built)) and used coarse-to-fine, as described under [Methods](#methods). Every video belongs to one split only: one video for validation, two for the test, everything else for training. The test therefore shows railways the model has never seen. The scores are end to end: the strips are cut along the track the model found itself, not along the label. A clip counts as found from 50% overlap with its label. The confidence threshold (0.30) comes from the validation video. It was chosen before the empty seats described below were found in that video; with the corrected labels the best threshold would be 0.40, but the threshold was not changed after the test.
 
-<img src="results/ground_camera_scores.png" alt="Clip precision, clip recall and track overlap. Validation video: 0.989, 0.956, 0.952. Test video 12991072: 0.968, 0.968, 0.957. Test video 13682353: 0.993, 0.932, 0.893." width="100%">
+<img src="results/ground_camera_scores.png" alt="Clip precision, clip recall and track overlap. Validation video: 0.908, 0.952, 0.952. Test video 12991072: 0.968, 0.968, 0.957. Test video 13682353: 0.993, 0.932, 0.893." width="100%">
 
 Together, 301 of the 317 test clips are found, with 6 false alarms. The track is found in all four test frames. One 4K frame takes about 0.09 seconds on an RTX 2080.
 
@@ -136,7 +136,7 @@ Together, 301 of the 317 test clips are found, with 6 false alarms. The track is
 - **Missed clips.** 10 of the 16 missed clips lie behind one mast shadow: the track outline ends there, so the rest of the track is never searched. Three more are on the last sleeper at the bottom edge of a frame. The other three are detected, but with a box too far off to count.
 - **False alarms.** Five of the six lie on real clips, with a box that is too far off, covers only a part or is a second one for the same clip. The sixth is at the image edge.
 - **Missing clips.** There is no test set with missing clips yet. On the test frames, 295 seats with an intact clip could be judged, and none was wrongly suspected to be missing. The search was also tried on a real drone video ([Pexels 4907960](https://www.pexels.com/video/4907960/), reversed) from which twelve clips were removed by editing, the outer and the inner one on six sleepers. The six outer seats are flagged, with one false alarm that lasts four frames. The six inner ones lie in deep shadow and are not judged. A flag needs at least 10 frames in which the seat was judged, nearly all of them empty. These rules were set on that same video, so this is not proof that they work elsewhere.
-- **Real empty seats are not flagged yet.** Six seats in the UAV-RSOD training frames, probably two places seen several times, turned out to have no clip. They had been labelled as clips by mistake, and the model detects all six as clips, with a confidence of 0.60 to 0.72. The iron holder of the clip is still there and looks similar. In the demo and in the edited video above, only bare concrete is left after the removal, which is easier. The labels have to be corrected and the model trained again.
+- **Real empty seats are not flagged.** A second check of all clip labels large enough to judge found 29 seats with the iron holder still in place but no clip, labelled as clips by mistake: 15 in the training images and 14 in the validation video (seven places, each seen in two frames). The labels are corrected in `ground_labels.json`, where these seats are listed as `empty`, and the validation score above counts them as false alarms. The model calls all 14 empty seats in the validation video clips, with a confidence of 0.38 to 0.70, so none of them is flagged; the holder looks much like a clip from above. In the demo and in the edited video above, only bare concrete is left after the removal, which is easier. Training again with the corrected labels was not enough: 15 examples are too few. More real or synthetic empty seats are needed.
 - **Small data.** Clips are labelled in three training videos, eight photos and the ten UAV-RSOD frames, and the test has four frames from two railways. The scores are a first estimate, not proof for any railway.
 - **Shadow.** Clips in deep shadow are often not visible at all. In the first test video, the inner clips of one rail are too dark to label and are not scored. Four more test clips, under a cable or in shadow, cannot be recognised and are left out as well.
 - **Distance.** The model is weaker from higher up, where the track is less than about 190 px wide. Missing clips are not judged there.
@@ -179,9 +179,9 @@ The scores of the two versions are not compared here, because they answer differ
 | Model | Source | Content | License |
 |---|---|---|---|
 | Clip confirmation | [Railway Track Fault Detection](https://www.kaggle.com/datasets/salmaneunus/railway-track-fault-detection) (Eunus et al., Kaggle) | 155 phone photos from 2020, labelled per clip seat | © original authors; photos are not included here |
-| Fastener finding | 4K drone videos from [Pexels](https://www.pexels.com) ([list](#how-the-ground-camera-set-was-built)) | 104 top-down frames from 25 videos, 3,121 clips | Pexels License |
+| Fastener finding | 4K drone videos from [Pexels](https://www.pexels.com) ([list](#how-the-ground-camera-set-was-built)) | 104 top-down frames from 25 videos, 3,099 clips | Pexels License |
 | Fastener finding | Photos from Pexels, Pixabay and Wikimedia Commons ([list](#how-the-ground-camera-set-was-built)) | 11 photos, 945 clips | Pexels License, Pixabay Content License, CC BY-SA |
-| Fastener finding | [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., [Scientific Data, 2024](https://doi.org/10.1038/s41597-024-03952-3)) | 10 of its 315 frames, 164 clips, labelled again for this project | CC BY 4.0 |
+| Fastener finding | [UAV-RSOD](https://doi.org/10.5281/zenodo.12606374) (Rampriya et al., [Scientific Data, 2024](https://doi.org/10.1038/s41597-024-03952-3)) | 10 of its 315 frames, 157 clips, labelled again for this project | CC BY 4.0 |
 | Rail following | Photos from Wikimedia Commons and Openverse (mostly Flickr), plus a few frames of free drone videos | 251 photos along the track, 465 track and 47 train outlines | Free licenses, different per photo |
 
 The images are not redistributed. The labels for fastener finding are in `ground_labels.json`.
@@ -196,7 +196,7 @@ I found no ready-made data set of forward-looking views along a track, so this o
 
 ### How the ground-camera set was built
 
-I found no public data set of top-down 4K drone frames with labelled rail clips, so this one was put together from three sources, 125 images with 4,230 clips in total:
+I found no public data set of top-down 4K drone frames with labelled rail clips, so this one was put together from three sources, 125 images with 4,201 clips in total:
 
 - **Drone videos (104 frames).** One frame every five seconds from free 4K videos that look straight down, or nearly so. Frames that show little new were left out. Clips are labelled in six videos where they are large enough to recognise; the others only teach the model what a track looks like.
 - **Photos (11).** Free photos of other railways, one per place. Several are close-ups, because the drone frames show clips mostly from higher up. These are used at several scales.
@@ -206,7 +206,7 @@ How they were labelled:
 
 - **Labels:** semi-automatic. The rail lines were read off enlarged crops. A script then found the sleepers, placed a box at every clip seat and aligned it to the average clip image. No model predictions were used for the validation and test labels, so they are independent of the detector.
 - **Rules:** clips that are covered or too dark to see are not labelled, and neither are spiked tie plates. Bolted clamp plates count as fasteners.
-- **Check:** all 118 training images were checked twice on enlarged previews before training. This removed about 190 of 3,900 clip labels, mostly boxes on clips that cannot be seen.
+- **Check:** all 118 training images were checked twice on enlarged previews before training. This removed about 190 of 3,900 clip labels, mostly boxes on clips that cannot be seen. A later check of all clips of about 20 px and more, including validation and test, found 29 empty seats labelled as clips, which are now listed separately.
 
 Videos for training: [2530263](https://www.pexels.com/video/2530263/), [4066339](https://www.pexels.com/video/4066339/), [4336523](https://www.pexels.com/video/4336523/), [5558756](https://www.pexels.com/video/5558756/), [7683200](https://www.pexels.com/video/7683200/), [10398642](https://www.pexels.com/video/10398642/), [12279205](https://www.pexels.com/video/12279205/), [12503598](https://www.pexels.com/video/12503598/), [12622437](https://www.pexels.com/video/12622437/), [12784431](https://www.pexels.com/video/12784431/), [12784810](https://www.pexels.com/video/12784810/), [12982966](https://www.pexels.com/video/12982966/), [12982977](https://www.pexels.com/video/12982977/), [13610877](https://www.pexels.com/video/13610877/), [14007428](https://www.pexels.com/video/14007428/), [14038348](https://www.pexels.com/video/14038348/), [14212221](https://www.pexels.com/video/14212221/), [15497638](https://www.pexels.com/video/15497638/), [15602504](https://www.pexels.com/video/15602504/), [15980927](https://www.pexels.com/video/15980927/), [16808977](https://www.pexels.com/video/16808977/), [17218255](https://www.pexels.com/video/17218255/). Validation: [13914669](https://www.pexels.com/video/13914669/). Test: [12991072](https://www.pexels.com/video/12991072/), [13682353](https://www.pexels.com/video/13682353/).
 
