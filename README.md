@@ -10,7 +10,7 @@ A drone-based inspection system for railway fasteners: one model keeps the drone
 
 <img src="results/system_demo.webp" alt="Demo: the front camera follows the track, the ground camera finds the fasteners and flags an empty seat, and Xception confirms on the close-up that the clip is missing" width="100%">
 
-*All three models on one simulated flight. Every outline, box and probability is real model output, but the flight is not: the drone slows down, stops and descends because the video was made that way, not because a model told it to. Front camera: a real drone video ([Pexels 13523267](https://www.pexels.com/video/13523267/), Pexels License) with edited speed for the first 16 seconds, then an AI-generated descent. Ground camera: AI-generated (Seedance 2.5), with one clip removed by editing. No model was trained on these videos. The demo shows how the stages work together, not how accurate they are; for that, see the [results](#results) on real photos and videos.*
+*All three models on one simulated flight, run as one workflow by [`run_system.ipynb`](run_system.ipynb). Every outline, box and probability is real model output, and so are the stage changes: a seat is flagged once it was empty in nearly every frame, and Xception decides when that seat is seen from close by. Only the start of the ground camera is a fixed time, standing in for the position from GPS. The flight itself is not real: the drone slows down, stops and descends because the video was made that way, not because the workflow told it to. Front camera: a real drone video ([Pexels 13523267](https://www.pexels.com/video/13523267/), Pexels License) with edited speed for the first 16 seconds, then an AI-generated descent. Ground camera: AI-generated (Seedance 2.5), with one clip removed by editing. No model was trained on these videos. Xception is the one model of the 15 that is in this repository. The demo shows how the stages work together, not how accurate they are; for that, see the [results](#results) on real photos and videos.*
 
 ## The three models
 
@@ -71,7 +71,7 @@ flowchart LR
 
 The trigger comes from two acoustic units about 1 km apart, which send sound through the rail to each other, in both directions. Where the signal differs from normal, the system reports a possible fault, with its position known to within about ±100 m.
 
-**Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately. They run together only in the demo above, on a prepared video, and do not control a drone.
+**Not done yet:** the acoustic system is not linked to the drone, and nothing has been tested in the field with a real drone. The three models were trained and tested separately. [`run_system.ipynb`](run_system.ipynb) joins them into one workflow and saves the steering signal and the state of the search for every frame (`results/system_run.csv`), but only on a prepared video: it does not control a drone.
 
 ## Methods
 
@@ -100,7 +100,7 @@ The trigger comes from two acoustic units about 1 km apart, which send sound thr
 - [x] Fastener finding: train YOLO26 coarse-to-fine and score it on railways it never saw
 - [ ] Fastener finding: correct the labels of real empty seats, train again and test on real missing clips
 - [x] Clip confirmation: label the photos per clip seat, train Xception and test it with five-fold cross-validation
-- [x] Run the three models together on a simulated flight
+- [x] Join the three models in one workflow and run it on a simulated flight
 - [ ] Clip confirmation: add photos of other railways and clip types
 - [ ] Let the models control the flight
 - [ ] Link the acoustic system to the drone
@@ -230,7 +230,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). `plot_results.ipynb` draws the result charts.
+Training notebooks: `train_rail.ipynb` (rail following), `train_fastener.ipynb` (fastener finding), and `prepare_data.ipynb` followed by `train_xception.ipynb` (clip confirmation). `run_system.ipynb` runs the three trained models as one workflow and makes the demo video; its input videos are not included. `plot_results.ipynb` draws the result charts.
 
 The trained weights are in [`models/`](models): the front camera model with its two extra seeds, the ground camera model and one of the 15 Xception models (fold 0, seed 0). The other 14 Xception models are 1.3 GB together and are not included.
 
