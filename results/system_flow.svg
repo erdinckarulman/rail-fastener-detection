@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 210" width="1200" height="210" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a94a3"/>
+    </marker>
+  </defs>
+  <g stroke="#8a94a3" stroke-width="3" marker-end="url(#arrow)">
+    <line x1="177" y1="105" x2="203" y2="105"/>
+    <line x1="382" y1="105" x2="408" y2="105"/>
+    <line x1="587" y1="105" x2="613" y2="105"/>
+    <line x1="792" y1="105" x2="818" y2="105"/>
+    <line x1="997" y1="105" x2="1023" y2="105"/>
+  </g>
+  <g text-anchor="middle" fill="#ffffff">
+    <rect x="0" y="20" width="175" height="170" rx="14" fill="#4b5563"/>
+    <text x="87" y="52" font-size="15" opacity="0.8">1  TRIGGER</text>
+    <text x="87" y="92" font-size="21" font-weight="700">Acoustic</text>
+    <text x="87" y="117" font-size="21" font-weight="700">system</text>
+    <text x="87" y="150" font-size="16">flags a section</text>
+    <text x="87" y="171" font-size="16">to ±100 m</text>
+
+    <rect x="205" y="20" width="175" height="170" rx="14" fill="#2378dc"/>
+    <text x="292" y="52" font-size="15" opacity="0.85">2  YOLO26s-seg</text>
+    <text x="292" y="92" font-size="21" font-weight="700">Front</text>
+    <text x="292" y="117" font-size="21" font-weight="700">camera</text>
+    <text x="292" y="150" font-size="16">keeps the drone</text>
+    <text x="292" y="171" font-size="16">over the track</text>
+
+    <rect x="410" y="20" width="175" height="170" rx="14" fill="#2378dc"/>
+    <text x="497" y="52" font-size="15" opacity="0.85">3  YOLO26s-seg</text>
+    <text x="497" y="92" font-size="21" font-weight="700">Ground</text>
+    <text x="497" y="117" font-size="21" font-weight="700">camera</text>
+    <text x="497" y="150" font-size="16">finds every clip,</text>
+    <text x="497" y="171" font-size="16">flags empty seats</text>
+
+    <rect x="615" y="20" width="175" height="170" rx="14" fill="#4b5563"/>
+    <text x="702" y="52" font-size="15" opacity="0.8">4  DRONE</text>
+    <text x="702" y="105" font-size="21" font-weight="700">Descent</text>
+    <text x="702" y="150" font-size="16">close-up of</text>
+    <text x="702" y="171" font-size="16">each suspect</text>
+
+    <rect x="820" y="20" width="175" height="170" rx="14" fill="#ef7333"/>
+    <text x="907" y="52" font-size="15" opacity="0.9">5  XCEPTION</text>
+    <text x="907" y="92" font-size="21" font-weight="700">Close-up</text>
+    <text x="907" y="117" font-size="21" font-weight="700">decision</text>
+    <text x="907" y="150" font-size="16">is the clip</text>
+    <text x="907" y="171" font-size="16">missing?</text>
+
+    <rect x="1025" y="20" width="175" height="170" rx="14" fill="#4b5563"/>
+    <text x="1112" y="52" font-size="15" opacity="0.8">6  PEOPLE</text>
+    <text x="1112" y="92" font-size="21" font-weight="700">Human</text>
+    <text x="1112" y="117" font-size="21" font-weight="700">inspection</text>
+    <text x="1112" y="150" font-size="16">of every</text>
+    <text x="1112" y="171" font-size="16">flagged clip</text>
+  </g>
+</svg>
